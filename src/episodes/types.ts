@@ -5,7 +5,7 @@ export type Flags = Record<string, string | boolean | undefined>;
 /** Changes to apply to meters. Any meter left out is unchanged. */
 export type Fx = Record<string, number | undefined>;
 
-export type Env = 'study' | 'vault' | 'office' | 'night' | 'hall' | 'dressing' | 'ground';
+export type Env = 'study' | 'vault' | 'office' | 'night' | 'hall' | 'dressing' | 'ground' | 'ashram' | 'ashramnight' | 'beliaghata' | 'verandah' | 'viceroy';
 export type Beat = { who?: string; text: string };
 export type Advisor = { id: string; name: string; role: string; text: string };
 
@@ -19,7 +19,24 @@ export type Option = {
   outcome: string | ((m: Meters, f: Flags) => string);
   /** Jump straight to this ending once the outcome has been read. */
   end?: string;
+  /**
+   * Advice, not an order: someone else must act on it. If the episode's follow score is below
+   * `needs`, they decline, and the `fail` effects and outcome are used instead.
+   */
+  follow?: {
+    needs: number;
+    /** Advisor id of the person who must act. They nod, or look away. */
+    who: string;
+    pass: string;
+    fail: string;
+    failFx: Fx;
+    failSet?: Flags;
+    failOutcome: string;
+  };
 };
+
+/** A newspaper cutting shown behind a scene card. Headlines are written for the game, in period style. */
+export type Clipping = { place: string; date: string; headline: string; deck?: string };
 
 export type Scene = {
   id: string;
@@ -34,6 +51,7 @@ export type Scene = {
   /** At most three are seated in the room. An empty list skips the counsel step. */
   advisors: (f: Flags, m: Meters) => Advisor[];
   prompt: string;
+  clippings?: (f: Flags) => Clipping[];
   /** A snap decision: if the seconds run out, the fallback option is taken for the player. */
   timer?: { seconds: number; fallback: string };
   options: (f: Flags, m: Meters) => Option[];
@@ -97,6 +115,8 @@ export type Episode = {
   onEnter?: (scene: Scene, m: Meters, f: Flags) => { meters: Meters; flags: Flags; notes: string[] };
   /** Bookkeeping after a choice, for meters no option sets directly. */
   afterChoice?: (before: { m: Meters; f: Flags }, after: { m: Meters; f: Flags }) => Meters;
+  /** How much weight the player's advice carries, compared against an option's `follow.needs`. */
+  followScore?: (m: Meters, f: Flags) => number;
   lost: (m: Meters, f: Flags) => string | undefined;
   final: (m: Meters, f: Flags) => string;
   endings: Record<string, Ending>;

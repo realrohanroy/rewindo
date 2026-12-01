@@ -14,6 +14,12 @@ type Look = {
   beard?: number;
   turban?: number;
   cap?: boolean;
+  /** Colour of the cap, when it is not white khadi. */
+  capColor?: number;
+  /** A flower in the buttonhole. */
+  rose?: boolean;
+  /** Hair tied in a bun at the back. */
+  bun?: boolean;
   /** A brimmed sun hat, as worn in the field. */
   hat?: number;
   /** Wicketkeeping gloves. */
@@ -128,6 +134,26 @@ const LOOKS: Record<string, Look> = {
     torso: 0x2c2823,
     sleeves: 0x2c2823,
   },
+  // --- 1946–47 ---
+  // Vallabhbhai Patel: broad, close-cropped grey hair, clean-shaven, a shawl over white khadi.
+  patel: { skin: 0xa77750, build: 1.2, hair: { style: 'sides', color: 0xa8a6a0 }, torso: 0xd8cfb8, sleeves: WHITE_KHADI },
+  // Jawaharlal Nehru: slim, white cap, fitted cream achkan, a red rose in the buttonhole.
+  nehru: { skin: 0xd2a983, build: 0.94, hair: { style: 'sides', color: 0xbdbab3 }, cap: true, rose: true, torso: 0xe2d6b8, sleeves: 0xe2d6b8 },
+  // Maulana Azad: slight, trimmed white beard, dark cap, grey sherwani, spectacles.
+  azad: { skin: 0xc79a76, build: 0.92, beard: 0xe6e3dc, moustache: 0xe6e3dc, glasses: 0x2a2520, cap: true, capColor: 0x2b2b30, torso: 0x5b5f66, sleeves: 0x5b5f66 },
+  // J.B. Kripalani: tall and thin, long swept-back grey hair, khadi.
+  kripalani: { skin: 0xb98863, build: 0.9, hair: { style: 'full', color: 0x8f8c87 }, torso: WHITE_KHADI, sleeves: WHITE_KHADI },
+  // Khan Abdul Ghaffar Khan: very tall and broad, short grey beard, plain dark-red kurta.
+  ghaffar: { skin: 0xc49672, build: 1.25, hair: { style: 'sides', color: 0x9a9793 }, beard: 0x9a9793, moustache: 0x9a9793, torso: 0x7a2f2a, sleeves: 0x7a2f2a },
+  // Manu Gandhi: about eighteen, white khadi sari, hair tied back.
+  manu: { skin: 0xb98863, build: 0.82, hair: { style: 'full', color: 0x1b1816 }, bun: true, torso: WHITE_KHADI, sleeves: WHITE_KHADI },
+  // Lord Mountbatten: tall, lean, dark hair, white naval tunic.
+  mountbatten: { skin: 0xe2bfa3, build: 1.02, hair: { style: 'full', color: 0x2a2623 }, torso: 0xf2f0ea, sleeves: 0xf2f0ea },
+  // H.S. Suhrawardy: heavy-set, dark European suit.
+  suhrawardy: { skin: 0xb98863, build: 1.22, hair: { style: 'sides', color: 0x1b1816 }, torso: 0x22242a, sleeves: 0x22242a, shirt: 0xe8e6e0, tie: 0x3a3f55 },
+  // Ram Manohar Lohia: slight, spectacles, unruly dark hair, khadi.
+  lohia: { skin: 0xa77750, build: 0.88, hair: { style: 'full', color: 0x1b1816 }, glasses: 0x1d1a17, torso: WHITE_KHADI, sleeves: WHITE_KHADI },
+
   // --- 1983: India's cricketers, in whites ---
   // Sunil Gavaskar: compact, curly dark hair under a white sun hat.
   gavaskar: { skin: 0xb98863, build: 0.95, hair: { style: 'full', color: 0x1b1816 }, hat: 0xf4f1e8, torso: WHITES, sleeves: WHITES },
@@ -190,17 +216,23 @@ function limb(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: num
   parent.add(mesh);
 }
 
-export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vector3, standing = false): Person {
+/** table: seated behind a table. chair: seated in the open. floor: cross-legged on a mat. standing: on their feet. */
+export type Pose = 'table' | 'chair' | 'floor' | 'standing';
+
+export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vector3, pose: Pose = 'table'): Person {
+  const standing = pose === 'standing';
+  const lap = pose === 'chair' || pose === 'floor';
   const L = LOOKS[id] ?? LOOKS.veteran;
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = Math.atan2(faceTo.x - x, faceTo.z - z);
 
   // Seated figures get a high-backed chair. Standing ones are the same figure raised onto legs.
-  if (!standing) add(group, new THREE.BoxGeometry(0.56, 0.86, 0.06), mat(0x2a1a12, 0.6), 0, 0.98, -0.25);
+  if (pose === 'table' || pose === 'chair') add(group, new THREE.BoxGeometry(0.56, 0.86, 0.06), mat(0x2a1a12, 0.6), 0, 0.98, -0.25);
+  if (pose === 'chair') add(group, new THREE.BoxGeometry(0.5, 0.06, 0.5), mat(0x2a1a12, 0.6), 0, 0.5, 0);
 
   const body = new THREE.Group();
-  body.position.y = standing ? 0.42 : 0;
+  body.position.y = standing ? 0.42 : pose === 'floor' ? -0.42 : 0;
   group.add(body);
   const cloth = mat(L.torso, 0.9);
   const sleeve = mat(L.sleeves, 0.9);
@@ -220,13 +252,31 @@ export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vect
   for (const s of [-1, 1]) {
     const shoulder = new THREE.Vector3(s * 0.2 * L.build, 1.05, 0);
     // Seated: forearms rest on the table. Standing: arms hang, hands loosely in front.
-    const elbow = standing ? new THREE.Vector3(s * 0.26 * L.build, 0.82, 0.03) : new THREE.Vector3(s * 0.27 * L.build, 0.84, 0.14);
-    const hand = standing ? new THREE.Vector3(s * 0.2, 0.6, 0.14) : new THREE.Vector3(s * 0.1, 0.8, 0.44);
+    const elbow = standing
+      ? new THREE.Vector3(s * 0.26 * L.build, 0.82, 0.03)
+      : lap
+        ? new THREE.Vector3(s * 0.27 * L.build, 0.8, 0.08)
+        : new THREE.Vector3(s * 0.27 * L.build, 0.84, 0.14);
+    const hand = standing
+      ? new THREE.Vector3(s * 0.2, 0.6, 0.14)
+      : lap
+        ? new THREE.Vector3(s * 0.09, 0.61, 0.3)
+        : new THREE.Vector3(s * 0.1, 0.8, 0.44);
     limb(body, shoulder, elbow, 0.052 * L.build, sleeve);
     limb(body, elbow, hand, 0.044 * L.build, sleeve);
     if (L.gloves !== undefined) add(body, new THREE.SphereGeometry(0.062, 12, 10), mat(L.gloves, 0.7), hand.x, hand.y - 0.02, hand.z + 0.02).scale.set(1, 1.25, 0.7);
     else add(body, new THREE.SphereGeometry(0.038, 12, 10), skin, hand.x, hand.y, hand.z + 0.02);
     if (standing) limb(body, new THREE.Vector3(s * 0.09, 0.55, 0), new THREE.Vector3(s * 0.1, -0.36, 0), 0.07 * L.build, mat(WHITES, 0.9));
+    if (pose === 'chair') {
+      // Thighs along the seat, shins down to the floor.
+      const knee = new THREE.Vector3(s * 0.11, 0.56, 0.42);
+      limb(body, new THREE.Vector3(s * 0.1, 0.56, 0.02), knee, 0.075 * L.build, sleeve);
+      limb(body, knee, new THREE.Vector3(s * 0.11, 0.06, 0.46), 0.06 * L.build, sleeve);
+    }
+  }
+  if (pose === 'floor') {
+    // Crossed legs, as one soft shape under the hands.
+    add(body, new THREE.SphereGeometry(0.3, 20, 12), sleeve, 0, 0.5, 0.14).scale.set(1.25 * L.build, 0.3, 0.95);
   }
 
   // Head. Local +z is the face.
@@ -298,13 +348,15 @@ export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vect
       wrap.scale.set(1, 1.08, 1);
     }
   }
+  if (L.bun && L.hair) add(head, new THREE.SphereGeometry(0.045, 14, 10), mat(L.hair.color, 0.95), 0, -0.02, -0.105);
+  if (L.rose) add(body, new THREE.SphereGeometry(0.02, 10, 8), mat(0xb3202a, 0.6), 0.07, 1.02, front + 0.005);
   if (L.hat !== undefined) {
     const felt = mat(L.hat, 0.95);
     add(head, new THREE.CylinderGeometry(0.088, 0.1, 0.07, 22), felt, 0, 0.1, 0);
     add(head, new THREE.CylinderGeometry(0.14, 0.14, 0.012, 26), felt, 0, 0.07, 0.01).rotation.x = 0.08;
   }
   if (L.cap) {
-    const cap = add(head, new THREE.CylinderGeometry(0.076, 0.094, 0.075, 22), mat(0xf1eee6, 0.95), 0, 0.106, -0.004);
+    const cap = add(head, new THREE.CylinderGeometry(0.076, 0.094, 0.075, 22), mat(L.capColor ?? 0xf1eee6, 0.95), 0, 0.106, -0.004);
     cap.scale.set(0.9, 1, 1.25);
     cap.rotation.x = -0.1;
   }

@@ -13,7 +13,13 @@ export type Game = {
   flags: Flags;
   picked: Record<string, Option>;
   notes: string[];
-  outcome?: { text: string; deltas: Delta[]; end?: string };
+  outcome?: {
+    text: string;
+    deltas: Delta[];
+    end?: string;
+    /** For advice: who had to act on it, and whether they did. */
+    verdict?: { who: string; heeded: boolean; line: string };
+  };
   ending?: string;
   freeUsed: boolean;
   freeReply?: { who: string; text: string; deltas: Delta[] };
@@ -66,8 +72,16 @@ export function enter(g: Game, from: number): Game {
 
 export function choose(g: Game, opt: Option): Game {
   const { ep } = g;
-  const flags = { ...g.flags, ...opt.set };
-  let meters = applyFx(ep, g.meters, opt.fx);
+
+  // Advice has to be acted on by someone else. If the player's standing is too low, it isn't.
+  const follow = opt.follow;
+  const heeded = !follow || (ep.followScore?.(g.meters, g.flags) ?? 0) >= follow.needs;
+  const fx = heeded ? opt.fx : follow!.failFx;
+  const set = heeded ? opt.set : { ...opt.set, ...follow!.failSet };
+  const outcome = heeded ? opt.outcome : follow!.failOutcome;
+
+  const flags = { ...g.flags, ...set };
+  let meters = applyFx(ep, g.meters, fx);
   meters = ep.afterChoice?.({ m: g.meters, f: g.flags }, { m: meters, f: flags }) ?? meters;
   return {
     ...g,
@@ -75,9 +89,10 @@ export function choose(g: Game, opt: Option): Game {
     flags,
     picked: { ...g.picked, [ep.scenes[g.idx].id]: opt },
     outcome: {
-      text: typeof opt.outcome === 'function' ? opt.outcome(meters, flags) : opt.outcome,
+      text: typeof outcome === 'function' ? outcome(meters, flags) : outcome,
       deltas: diff(readings(ep, g.meters, g.flags), readings(ep, meters, flags)),
-      end: opt.end,
+      end: heeded ? opt.end : undefined,
+      verdict: follow ? { who: follow.who, heeded, line: heeded ? follow.pass : follow.fail } : undefined,
     },
     freeReply: undefined,
     phase: 'outcome',

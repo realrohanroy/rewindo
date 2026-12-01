@@ -6,6 +6,7 @@ Thanks for being here. Rewindo is a history game, so it needs two kinds of help:
 - [Set up](#set-up)
 - [Project layout](#project-layout)
 - [Adding an episode](#adding-an-episode)
+- [Turning an episode on or off](#turning-an-episode-on-or-off)
 - [Content rules](#content-rules)
 - [Changing the game](#changing-the-game)
 - [Pull requests](#pull-requests)
@@ -70,7 +71,8 @@ src/
     e1991.ts                 Episode 01 as game data
     e1975.ts                 Episode 02 as game data
     e1983.ts                 Episode 03 as game data
-    index.ts                 The list of episodes shown on the title screen
+    flags.ts                 Which episodes are switched on for the live site
+    index.ts                 Every episode, in title-screen order
   engine.ts                  Rules: entering scenes, applying choices, endings, free-text matching
   App.tsx                    Screens: title, briefing, scene, decision, ending, record
   audio.ts                   All sound, synthesised with the Web Audio API
@@ -178,7 +180,7 @@ A scene:
 }
 ```
 
-Then add it to `src/episodes/index.ts`.
+Then add it to the list in `src/episodes/index.ts`. It stays hidden until you switch it on (see below).
 
 ### 4. Seat the advisors
 
@@ -187,6 +189,26 @@ Each advisor `id` needs a look in [`src/world/people.ts`](src/world/people.ts). 
 ### 5. Play every ending
 
 Play until you have reached every ending at least once. Check that skipped scenes are skipped, that meters can't get stuck, and that the record screen matches what you chose.
+
+---
+
+## Turning an episode on or off
+
+Every episode has a switch in [`src/episodes/flags.ts`](src/episodes/flags.ts):
+
+```ts
+export const EPISODE_FLAGS: Record<string, boolean> = {
+  '1991': true,  // on
+  '1975': false, // off: not shown on the title screen
+};
+```
+
+- **To take an episode down,** set it to `false` and push to `main`. The live site updates in about a minute. Nothing else changes: the script, the code and its history stay in the repository.
+- **To put it back,** set it to `true` and push.
+- **New episodes are off by default.** An episode that isn't listed is hidden, so nothing reaches the live site until someone switches it on deliberately.
+- **To see hidden episodes while working on them,** add `?preview` to the address, for example `http://localhost:5173/?preview`. They appear on the title screen marked *Draft*.
+
+`?preview` works on the live site too, so a hidden episode is not secret. Treat it as unlisted, not private.
 
 ---
 

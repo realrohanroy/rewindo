@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Env } from '../episodes/types';
 import { dressing, ground } from './cricket';
+import { ashram, ashramnight, beliaghata, verandah, viceroy } from './gandhi';
 
 export type Room = {
   group: THREE.Group;
@@ -10,6 +11,13 @@ export type Room = {
   /** People stand in the open instead of sitting at a table. */
   standing?: boolean;
   fogDensity?: number;
+  /** No table: people sit in chairs in the open, or cross-legged if their id is in `floor`. */
+  noTable?: boolean;
+  floor?: string[];
+  /** Raise or lower your eye level from a seat at a table. Negative for sitting on the floor. */
+  lift?: number;
+  /** Raise or lower where you look, if different from `lift`. */
+  lookLift?: number;
 };
 
 export const TABLE_TOP = 0.76;
@@ -382,6 +390,6 @@ function hall(): Room {
   };
 }
 
-const BUILDERS: Record<Env, () => Room> = { study, vault, office, night, hall, dressing, ground };
+const BUILDERS: Record<Env, () => Room> = { study, vault, office, night, hall, dressing, ground, ashram, ashramnight, beliaghata, verandah, viceroy };
 
 export const buildRoom = (env: Env): Room => BUILDERS[env]();

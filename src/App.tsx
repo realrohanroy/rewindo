@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { sound } from './audio';
 import { afterOutcome, choose, enter, freeText, newGame, type Delta, type Game } from './engine';
-import { EPISODES } from './episodes';
-import type { Advisor, Beat, Env, Episode, Option } from './episodes/types';
+import { EPISODES, isDraft } from './episodes';
+import { E1991 } from './episodes/e1991';
+import type { Advisor, Beat, Clipping, Env, Episode, Option } from './episodes/types';
 import type { Focus } from './world/stage';
 import { World } from './world/World';
 
@@ -236,6 +237,7 @@ function Title({ onBegin }: { onBegin: (ep: Episode) => void }) {
       <div className="brand">Rewindo</div>
       <p className="pitch">Sit in their chair. Make their call.</p>
       <div className="episodes">
+        {EPISODES.length === 0 && <p className="ep-none">No episodes are switched on. See src/episodes/flags.ts.</p>}
         {EPISODES.map((ep) => (
           <button className="episode" key={ep.id} onClick={() => onBegin(ep)}>
             <span className="ep-num">Episode {ep.num}</span>
@@ -244,6 +246,7 @@ function Title({ onBegin }: { onBegin: (ep: Episode) => void }) {
             <span className="ep-you">
               You are <b>{ep.you}</b>. {ep.hook}
             </span>
+            {isDraft(ep) && <span className="ep-draft">Draft · hidden on the live site</span>}
             <span className="ep-go">
               {ep.begin} <i>▸</i>
             </span>
@@ -251,6 +254,31 @@ function Title({ onBegin }: { onBegin: (ep: Episode) => void }) {
         ))}
       </div>
       <p className="fine">Best with sound on. All dialogue is dramatised.</p>
+    </div>
+  );
+}
+
+/** Newspaper cuttings scattered behind a scene card. Headlines are written for the game, in period style. */
+function Clippings({ items }: { items: Clipping[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="clippings" aria-hidden="true">
+      {items.slice(0, 3).map((c, i) => (
+        <div className={`clipping clip-${i}`} key={c.headline}>
+          <div className="clip-line">
+            {c.place} · {c.date}
+          </div>
+          <div className="clip-head">{c.headline}</div>
+          {c.deck && <div className="clip-deck">{c.deck}</div>}
+          <div className="clip-body">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+      ))}
+      <div className="clip-note">Cuttings reconstructed for the game</div>
     </div>
   );
 }
@@ -489,8 +517,11 @@ function History({ g, onReplay, onMenu }: { g: Game; onReplay: () => void; onMen
 
 /* ---------- app ---------- */
 
+// Only used to give the game a valid initial state when every episode is switched off.
+const FALLBACK = E1991;
+
 export default function App() {
-  const [g, setG] = useState<Game>(() => newGame(EPISODES[0]));
+  const [g, setG] = useState<Game>(() => newGame(EPISODES[0] ?? FALLBACK));
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState<string | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -541,7 +572,9 @@ export default function App() {
     (g.phase === 'ending' || g.phase === 'history') && g.ending ? ep.endings[g.ending].env : (scene?.env ?? ep.scenes[0].env);
   const cast = inScene && scene ? scene.advisors(g.flags, g.meters).map((a) => a.id) : [];
   const focus: Focus = g.phase === 'decide' ? 'file' : inScene && g.phase !== 'card' ? 'room' : 'wide';
-  const talking = g.phase === 'beats' || g.phase === 'counsel' ? speaker : null;
+  const verdict = g.phase === 'outcome' ? g.outcome?.verdict : undefined;
+  const talking = g.phase === 'beats' || g.phase === 'counsel' ? speaker : (verdict?.who ?? null);
+  const reaction = verdict ? { id: verdict.who, kind: verdict.heeded ? ('nod' as const) : ('away' as const) } : null;
 
   const onItem = useCallback(
     (it: Item) => setSpeaker(it.advisor?.id ?? (it.who ? (ep.speakers[it.who] ?? null) : null)),
@@ -573,7 +606,8 @@ export default function App() {
 
   return (
     <div className={`stage phase-${g.phase} ${pressure >= 0.5 && inScene ? 'tense' : ''}`}>
-      <World env={env} cast={cast} speaker={talking} focus={focus} dim={!inScene || g.phase === 'card'} reel={g.phase === 'title'} paused={frozen} />
+      <World env={env} cast={cast} speaker={talking} focus={focus} dim={!inScene || g.phase === 'card'} reel={g.phase === 'title'} paused={frozen} reaction={reaction} />
+      {g.phase === 'card' && scene?.clippings && <Clippings items={scene.clippings(g.flags)} />}
       {g.phase === 'title' && (
         <button className="mute motion-toggle" onClick={toggleFrozen} aria-pressed={frozen}>
           {frozen ? '▶ Play animation' : '❚❚ Stop animation'}
@@ -619,6 +653,9 @@ export default function App() {
         {g.phase === 'outcome' && g.outcome && (
           <div className="outcome">
             <div className="file-head">{g.picked[scene!.id]?.label}</div>
+            {g.outcome.verdict && (
+              <p className={`verdict ${g.outcome.verdict.heeded ? 'heeded' : 'ignored'}`}>{g.outcome.verdict.line}</p>
+            )}
             <Reveal
               single
               items={g.outcome.text.split('\n\n').map((text) => ({ text }))}

@@ -38,6 +38,7 @@ export class Stage {
   private shot = -1;
   private shotTime = 0;
   private reelPaused = false;
+  private reaction: { id: string; kind: 'nod' | 'away' } | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -66,7 +67,7 @@ export class Stage {
     this.scene.fog = new THREE.FogExp2(this.room.fog, this.room.fogDensity ?? 0.07);
 
     const seats = SEATS[Math.min(cast.length, 3)];
-    this.people = cast.slice(0, 3).map((id, i) => buildPerson(id, seats[i], SEAT_Z, EYE, this.room!.standing));
+    this.people = cast.slice(0, 3).map((id, i) => buildPerson(id, seats[i], SEAT_Z, EYE, this.room!.standing ? 'standing' : this.room!.noTable ? (this.room!.floor?.includes(id) ? 'floor' : 'chair') : 'table'));
     this.people.forEach((p) => this.content.add(p.group));
     this.fade = 0;
   }
@@ -120,6 +121,10 @@ export class Stage {
     return Math.min(1, this.shotTime / 0.7, (s.seconds - this.shotTime) / 0.5);
   }
 
+  setReaction(reaction: { id: string; kind: 'nod' | 'away' } | null) {
+    this.reaction = reaction;
+  }
+
   setFocus(focus: Focus) {
     this.focus = focus;
   }
@@ -169,15 +174,23 @@ export class Stage {
       const mine = p === speaking;
       p.body.scale.y = 1 + Math.sin(t * 1.3 + p.phase) * 0.006;
       // The speaker leans in and nods as they talk; the others turn to listen.
-      const yaw = speaking && !mine ? THREE.MathUtils.clamp((speaking.x - p.x) * 0.45, -0.6, 0.6) : 0;
-      const pitch = mine ? 0.05 + Math.sin(t * 5.2) * 0.035 : Math.sin(t * 0.7 + p.phase) * 0.015;
+      let yaw = speaking && !mine ? THREE.MathUtils.clamp((speaking.x - p.x) * 0.45, -0.6, 0.6) : 0;
+      let pitch = mine ? 0.05 + Math.sin(t * 5.2) * 0.035 : Math.sin(t * 0.7 + p.phase) * 0.015;
+      // Someone asked to act on your advice either nods, or looks down and away.
+      const reacts = this.reaction?.id === p.id ? this.reaction.kind : null;
+      if (reacts === 'nod') pitch = 0.1 + Math.sin(t * 5) * 0.09;
+      if (reacts === 'away') {
+        yaw = 0.7;
+        pitch = 0.2;
+      }
       p.head.rotation.y += (yaw - p.head.rotation.y) * ease;
       p.head.rotation.x += (pitch - p.head.rotation.x) * ease * 2;
       p.body.rotation.x += ((mine ? 0.07 : 0) - p.body.rotation.x) * ease;
     }
 
     // Standing in the open, everyone (you included) is about 40cm taller than at a table.
-    const lift = this.room?.standing ? 0.42 : 0;
+    const lift = this.room?.lift ?? (this.room?.standing ? 0.42 : 0);
+    const lookLift = this.room?.lookLift ?? lift;
     if (speaking) this.spot.target.position.set(speaking.x, 1.2 + lift, SEAT_Z);
     this.spot.intensity += ((speaking ? 26 : 0) - this.spot.intensity) * ease;
 
@@ -188,7 +201,7 @@ export class Stage {
 
     const view = VIEW[this.focus];
     const target = view.look.clone();
-    target.y += lift;
+    target.y += lookLift;
     if (speaking && this.focus === 'room') target.x = speaking.x * 0.55;
     const pos = view.pos.clone();
     pos.y += lift;

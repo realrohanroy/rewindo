@@ -983,3 +983,144 @@ p {
   font-family: var(--type);
   background: rgba(0, 0, 0, 0.55);
 }
+
+.ep-draft {
+  align-self: flex-start;
+  margin: -6px 0 14px;
+  padding: 4px 8px;
+  border: 1px dashed var(--red);
+  font-family: var(--type);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+.ep-none {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-family: var(--type);
+  color: var(--dim);
+}
+
+/* ---------- advice: whether it was taken ---------- */
+
+.verdict {
+  margin-bottom: 14px;
+  font-family: var(--type);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  animation: rise 0.6s 0.5s ease both;
+}
+.verdict.heeded {
+  color: var(--green);
+}
+.verdict.ignored {
+  color: var(--red);
+}
+
+/* ---------- newspaper cuttings behind a scene card ---------- */
+
+.clippings {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.clipping {
+  position: absolute;
+  width: min(300px, 34vw);
+  padding: 14px 16px 16px;
+  color: #1c1812;
+  background:
+    linear-gradient(180deg, rgba(120, 90, 40, 0.1), transparent 30%, rgba(120, 90, 40, 0.14)),
+    #e6d9b8;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+  filter: sepia(0.25) brightness(0.82);
+  /* a torn edge */
+  clip-path: polygon(0 3%, 6% 0, 15% 2%, 27% 0, 41% 3%, 55% 0, 69% 2%, 83% 0, 94% 3%, 100% 1%, 99% 97%, 91% 100%, 78% 97%, 63% 100%, 49% 98%, 35% 100%, 21% 97%, 9% 100%, 0 98%);
+  animation: clip-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.clip-0 {
+  left: 3%;
+  top: 14%;
+  --tilt: -7deg;
+}
+.clip-1 {
+  right: 3%;
+  top: 20%;
+  --tilt: 5deg;
+  animation-delay: 0.25s;
+}
+.clip-2 {
+  left: 7%;
+  bottom: 6%;
+  --tilt: 3deg;
+  animation-delay: 0.5s;
+}
+@keyframes clip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) rotate(calc(var(--tilt) * 2.2)) scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--tilt));
+  }
+}
+.clip-line {
+  padding-bottom: 5px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid #1c1812;
+  font-family: var(--type);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.clip-head {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: clamp(1rem, 1.9vw, 1.45rem);
+  line-height: 1.08;
+  text-transform: uppercase;
+}
+.clip-deck {
+  margin-top: 7px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+.clip-body {
+  margin-top: 10px;
+  column-count: 2;
+  column-gap: 10px;
+}
+.clip-body i {
+  display: block;
+  height: 3px;
+  margin-bottom: 5px;
+  background: rgba(28, 24, 18, 0.35);
+}
+.clip-body i:nth-child(even) {
+  width: 82%;
+}
+.clip-note {
+  position: absolute;
+  left: 14px;
+  bottom: 10px;
+  font-family: var(--type);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+@media (max-width: 900px) {
+  .clipping {
+    opacity: 0.4;
+    width: 46vw;
+  }
+  .clip-2 {
+    display: none;
+  }
+}
