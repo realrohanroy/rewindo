@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, cyl, glow, light, M, shell, table, TABLE_TOP, type Room } from './rooms';
+import { sea, sky, surf } from './fx';
+import { box, cyl, dust, glow, light, M, shell, table, TABLE_TOP, windowBeam, type Room } from './rooms';
 
 /**
  * The one empty chair that appears in every room of Episode 04, lit a little more than anything
@@ -48,9 +49,10 @@ function room(opts: { night?: boolean; damaged?: boolean; floor: string[] }): Ro
     back: -3.1,
     wall: damaged ? 0xa89c84 : 0xd6cdb6,
     floor: 0x7d6c54,
+    ground: 'plaster',
     ceil: 0xc2b89e,
   });
-  box(g, 3.6, 0.02, 3.0, M(0xb4955c, { roughness: 1 }), 0, 0.01, -0.1);
+  box(g, 3.6, 0.02, 3.0, surf('cloth', 0xb4955c, { roughness: 1 }), 0, 0.01, -0.1);
   for (let i = -5; i <= 5; i++) box(g, 3.6, 0.004, 0.02, M(0x96793f), 0, 0.024, -0.1 + i * 0.27);
 
   // In front of you: the wheel, and a sheet of paper.
@@ -78,6 +80,8 @@ function room(opts: { night?: boolean; damaged?: boolean; floor: string[] }): Ro
     box(g, 1.4, 0.9, 0.012, M(0x3a3028), 0.6, 1.3, -3.04).rotation.z = -0.05; // a scorch mark
   }
 
+  windowBeam(g, -1.5, 1.75, -3.0, 1.1, 1.0, night ? 0x86a0dc : 0xfff0cc, night ? 0.1 : 0.07, 0.7);
+  dust(g, night ? 0xffc890 : 0xfff0d0, night ? 0.4 : 0.55);
   // A door, and the chair beside it.
   box(g, 0.95, 2.05, 0.03, M(night ? 0x14100c : 0x4a3a2a), 2.2, 1.03, -3.05);
   emptyChair(g, 1.55, -2.5, -0.5);
@@ -89,13 +93,13 @@ function room(opts: { night?: boolean; damaged?: boolean; floor: string[] }): Ro
     0.045,
     0.045,
     0.13,
-    new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa040, emissiveIntensity: night ? 1.6 : 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa040, emissiveIntensity: night ? 3.2 : 0.2 }),
     -0.55,
     0.1,
     -0.25,
   );
   cyl(g, 0.05, 0.02, 0.05, M(0x3a3028), -0.55, 0.19, -0.25);
-  const flame = light(g, new THREE.PointLight(0xffb060, night ? 7 : 0.6, 8, 1.6), -0.55, 0.3, -0.25) as THREE.PointLight;
+  const flame = light(g, new THREE.PointLight(0xffb060, night ? 4.2 : 0.6, 8, 1.6), -0.55, 0.3, -0.25) as THREE.PointLight;
 
   if (night) {
     g.add(new THREE.HemisphereLight(0x4a4f66, 0x0a0806, 0.35));
@@ -119,7 +123,7 @@ function room(opts: { night?: boolean; damaged?: boolean; floor: string[] }): Ro
     lookLift: -0.12,
     tick: (t) => {
       wheel.rotation.z = t * 1.6;
-      if (night) flame.intensity = 7 + Math.sin(t * 9) * 0.4 + Math.sin(t * 2.3) * 0.5;
+      if (night) flame.intensity = 4.2 + Math.sin(t * 9) * 0.4 + Math.sin(t * 2.3) * 0.5;
     },
   };
 }
@@ -134,10 +138,12 @@ export const beliaghata = (): Room => room({ night: true, damaged: true, floor: 
 
 export function verandah(): Room {
   const g = new THREE.Group();
-  box(g, 9, 0.1, 9, M(0xb9ab8e, { roughness: 0.8 }), 0, -0.05, -0.5);
-  box(g, 9, 0.2, 9, M(0xd8cdb2), 0, 3.3, -0.5);
+  box(g, 9, 0.1, 9, surf('stone', 0xb9ab8e, { roughness: 0.6 }), 0, -0.05, -0.5);
+  box(g, 9, 0.2, 9, surf('plaster', 0xd8cdb2), 0, 3.3, -0.5).userData.noCast = true;
   // The sea beyond the balustrade.
-  box(g, 400, 0.1, 300, M(0x4d7a8c, { roughness: 0.35 }), 0, -2.5, -160);
+  const water = sea(460, 260, 0x2c5668, 0x7fb0ba, 0xc3d6e0);
+  water.position.set(0, -2.5, -134);
+  g.add(water, sky(0x6f9fc8, 0xc3d6e0));
   for (let x = -4.2; x <= 4.21; x += 0.3) cyl(g, 0.035, 0.05, 0.75, M(0xe9e2d0), x, 0.38, -3.6);
   box(g, 8.8, 0.09, 0.2, M(0xe9e2d0), 0, 0.8, -3.6);
   for (const x of [-4.3, -1.5, 1.5, 4.3]) cyl(g, 0.16, 0.18, 3.3, M(0xe9e2d0), x, 1.65, -3.6);
@@ -189,20 +195,22 @@ export function verandah(): Room {
 
 export function viceroy(): Room {
   const g = new THREE.Group();
-  shell(g, { w: 8.4, h: 3.8, back: -4.2, wall: 0xcbb98f, floor: 0x7a1c1e, ceil: 0xe2d8bd });
+  shell(g, { w: 8.4, h: 3.8, back: -4.2, wall: 0xcbb98f, floor: 0x7a1c1e, ceil: 0xe2d8bd, ground: 'cloth' });
   box(g, 8.4, 1.1, 0.04, M(0x5a3a22), 0, 0.55, -4.17);
   const gilt = M(0xc9a040, { roughness: 0.35, metalness: 0.6 });
   box(g, 8.4, 0.06, 0.05, gilt, 0, 1.13, -4.16);
 
   // Tall windows with heavy curtains.
   for (const x of [-2.6, 2.6]) {
-    box(g, 1.4, 2.5, 0.02, glow(0xfff4d6), x, 2.25, -4.16);
+    box(g, 1.4, 2.5, 0.02, glow(0xfff4d6, 1.45), x, 2.25, -4.16);
     box(g, 0.05, 2.5, 0.05, M(0xe9e2d0), x, 2.25, -4.12);
     box(g, 1.4, 0.05, 0.05, M(0xe9e2d0), x, 2.25, -4.12);
     for (const s of [-1, 1]) box(g, 0.42, 2.9, 0.12, M(0x8a1f24, { roughness: 1 }), x + s * 0.9, 2.15, -4.08);
     box(g, 2.3, 0.22, 0.16, gilt, x, 3.62, -4.08);
-    light(g, new THREE.PointLight(0xfff0cc, 12, 10, 1.5), x, 2.4, -3.4);
+    light(g, new THREE.PointLight(0xfff0cc, 6, 10, 1.5), x, 2.4, -3.4);
   }
+  for (const x of [-2.6, 2.6]) windowBeam(g, x, 2.3, -4.0, 1.3, 2.2, 0xffe6b0, 0.022, x * -0.2);
+  dust(g, 0xffe8c0, 0.45);
   // A crest on the wall between them.
   cyl(g, 0.34, 0.34, 0.04, gilt, 0, 2.7, -4.14).rotation.x = Math.PI / 2;
   cyl(g, 0.22, 0.22, 0.05, M(0x8a1f24), 0, 2.7, -4.13).rotation.x = Math.PI / 2;
@@ -224,14 +232,14 @@ export function viceroy(): Room {
   );
 
   // A chandelier.
-  const drops = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }));
+  const drops = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), glow(0xfff0c8, 2.2));
   drops.position.set(0, 3.3, -0.6);
   drops.scale.y = 0.6;
   g.add(drops);
   cyl(g, 0.012, 0.012, 0.4, gilt, 0, 3.6, -0.6);
-  light(g, new THREE.PointLight(0xffe2b0, 16, 12, 1.5), 0, 3.0, -0.6);
+  light(g, new THREE.PointLight(0xffe2b0, 9, 12, 1.5), 0, 3.0, -0.6);
 
-  g.add(new THREE.HemisphereLight(0xfff0d6, 0x4a1a18, 0.8));
+  g.add(new THREE.HemisphereLight(0xfff0d6, 0x4a1a18, 0.6));
   const fill = light(g, new THREE.DirectionalLight(0xfff2dd, 0.8), -0.6, 2.2, 2.6) as THREE.DirectionalLight;
   fill.target.position.set(0, 1.1, -1);
   g.add(fill.target);

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import type { Env } from '../episodes/types';
+import { sound } from '../audio';
+import { castFrom, time } from './fx';
 import { buildPerson, type Person } from './people';
+import { guessQuality, Post, type Quality } from './post';
 import { REEL } from './reel';
 import { buildRoom, type Room } from './rooms';
+import type { Rig } from './shots';
 
 /** Where the player is looking: across the table, down at the file, or a pulled-back establishing view. */
 export type Focus = 'room' | 'file' | 'wide';
@@ -39,19 +43,38 @@ export class Stage {
   private shotTime = 0;
   private reelPaused = false;
   private reaction: { id: string; kind: 'nod' | 'away' } | null = null;
+  /** The shot being acted out, if any, and how long it has run. */
+  private cue: string | null = null;
+  private cueTime = 0;
+  private rig: Rig = { pos: new THREE.Vector3(), look: new THREE.Vector3(), focus: new THREE.Vector3() };
+  private env: Env | null = null;
+  private sunOffset = new THREE.Vector3();
+  private post: Post | null = null;
+  private quality: Quality;
+  /** True when the address asked for a quality, so the stage must not change it. */
+  private fixed: boolean;
+  private slow = 0;
+  private frames = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    // Raw depth: fx.ts turns this into soft shadows.
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
+    ({ quality: this.quality, fixed: this.fixed } = guessQuality());
     this.spot.position.set(0, 2.7, 1.4);
     this.scene.add(this.content, this.spot, this.spot.target);
     this.camera.position.copy(VIEW.wide.pos);
+    this.setQuality(this.quality);
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas.parentElement!);
     this.resize();
     this.loop();
+    // Lets a developer scrub shots from the console. Stripped from the published build.
+    if (import.meta.env.DEV) (window as unknown as { stage: Stage }).stage = this;
   }
 
   /** Build the room and seat the advisors. No-op if nothing changed. */
@@ -59,17 +82,122 @@ export class Stage {
     const key = `${env}|${cast.join(',')}`;
     if (key === this.key) return;
     this.key = key;
-    this.clear();
-
-    this.room = buildRoom(env);
-    this.content.add(this.room.group);
-    this.scene.background = new THREE.Color(this.room.background);
-    this.scene.fog = new THREE.FogExp2(this.room.fog, this.room.fogDensity ?? 0.07);
+    // The same room with different people in it: keep the room.
+    const sameRoom = env === this.env && this.room !== null;
+    if (sameRoom) {
+      this.people.forEach((p) => {
+        this.content.remove(p.group);
+        this.free(p.group);
+      });
+      this.people = [];
+    } else {
+      this.clear();
+      this.env = env;
+      this.room = buildRoom(env);
+      this.content.add(this.room.group);
+      this.scene.background = new THREE.Color(this.room.background);
+      this.scene.fog = new THREE.FogExp2(this.room.fog, this.room.fogDensity ?? 0.07);
+      this.lightRoom();
+      sound.crowd(env === 'ground' ? 0.25 : 0);
+    }
 
     const seats = SEATS[Math.min(cast.length, 3)];
     this.people = cast.slice(0, 3).map((id, i) => buildPerson(id, seats[i], SEAT_Z, EYE, this.room!.standing ? 'standing' : this.room!.noTable ? (this.room!.floor?.includes(id) ? 'floor' : 'chair') : 'table'));
-    this.people.forEach((p) => this.content.add(p.group));
-    this.fade = 0;
+    this.people.forEach((p) => {
+      this.shade(p.group);
+      p.group.visible = this.cue === null;
+      this.content.add(p.group);
+    });
+    if (!sameRoom) this.fade = 0;
+  }
+
+  /** Act out a named shot, or pass null to return to the player's own view. */
+  play(cue: string | null) {
+    const action = this.room?.action;
+    if (!action && cue !== null) return;
+    const was = this.cue;
+    this.cue = cue;
+    this.cueTime = 0;
+    action?.start(cue);
+    this.people.forEach((p) => (p.group.visible = cue === null));
+    if (was !== null && cue === null) {
+      // Cut back, rather than flying across the ground.
+      const lift = this.room?.lift ?? (this.room?.standing ? 0.42 : 0);
+      this.camera.position.copy(VIEW[this.focus].pos).y += lift;
+      this.look.copy(VIEW[this.focus].look).y += lift;
+      this.aim(new THREE.Vector3(0, 0, -1));
+    }
+  }
+
+  /** Switch the render pipeline: see `Quality`. */
+  private setQuality(q: Quality) {
+    this.quality = q;
+    this.post?.dispose();
+    this.post = q === 'low' ? null : new Post(this.renderer, this.scene, this.camera, q);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'high' ? 1.75 : q === 'medium' ? 1.4 : 1.25));
+    this.lightRoom();
+    this.resize();
+  }
+
+  /** Step down once if the first seconds in a room run slowly. */
+  private watch(dt: number) {
+    if (this.fixed || this.quality === 'low' || document.hidden || dt > 0.09) return;
+    this.frames++;
+    if (this.frames < 20) return; // shaders are still compiling
+    this.slow += dt;
+    if (this.frames < 110) return;
+    const average = this.slow / 90;
+    this.frames = this.slow = 0;
+    if (average > 0.03) this.setQuality(this.quality === 'high' ? 'medium' : 'low');
+  }
+
+  /** Decide what casts and catches shadows. Beams, dust and painted light do neither. */
+  private shade(o: THREE.Object3D) {
+    o.traverse((c) => {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || m.userData.noShadow) return;
+      const mat = m.material as THREE.Material;
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+      m.castShadow = !m.userData.noCast;
+      m.receiveShadow = true;
+    });
+  }
+
+  private lightRoom() {
+    const room = this.room;
+    const big = this.quality === 'high' ? 2048 : 1024;
+    castFrom(this.spot, 0, 9, big / 2, 5);
+    this.spot.shadow.map?.dispose();
+    this.spot.shadow.map = null;
+    if (!room) return;
+    this.shade(room.group);
+    let sun = room.sun;
+    if (!sun)
+      room.group.traverse((o) => {
+        if (!sun && o instanceof THREE.DirectionalLight) sun = o;
+      });
+    if (sun) {
+      const open = !!room.action;
+      castFrom(sun, open ? 15 : 4.2, open ? 130 : 14, big, open ? 14 : 6);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      this.sunOffset.copy(sun.position).sub(sun.target.position);
+      room.sun = sun;
+    }
+    this.post?.tune({ aoRadius: room.aoRadius ?? 0.32, bloom: room.bloom ?? 0.3, threshold: 1.3 });
+  }
+
+  /** Outdoors the shadow map covers only the action, so it follows it. */
+  private aim(p: THREE.Vector3) {
+    const sun = this.room?.action ? this.room.sun : undefined;
+    if (!sun) return;
+    sun.target.position.copy(p);
+    sun.position.copy(p).add(this.sunOffset);
+  }
+
+  private draw() {
+    if (this.post) this.post.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
   setSpeaker(id: string | null) {
@@ -130,15 +258,25 @@ export class Stage {
   }
 
   private clear() {
-    this.content.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.geometry.dispose();
-      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
-    });
+    this.free(this.content);
     this.content.clear();
     this.people = [];
     this.room = null;
+    this.env = null;
+    this.cue = null;
+  }
+
+  private free(root: THREE.Object3D) {
+    root.traverse((o) => {
+      if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh && !(o as THREE.Points).isPoints) return;
+      const target = mesh as unknown as { getRenderTarget?: () => THREE.WebGLRenderTarget };
+      target.getRenderTarget?.().dispose();
+      if ((mesh as unknown as THREE.InstancedMesh).isInstancedMesh) (mesh as unknown as THREE.InstancedMesh).dispose();
+      mesh.geometry.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
+    });
   }
 
   private resize() {
@@ -150,21 +288,24 @@ export class Stage {
     // Portrait phones need a wider lens to keep three advisors in frame.
     this.camera.fov = w / h < 0.8 ? 82 : w / h < 1.25 ? 64 : 50;
     this.camera.updateProjectionMatrix();
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
   }
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.1);
     const t = this.clock.elapsedTime;
+    this.watch(dt);
     const ease = 1 - Math.exp(-dt * 2.2);
 
     const reelLight = this.shot >= 0 ? this.reel(dt) : null;
     if (reelLight !== null && this.reelPaused) {
       // Stopped: hold everything still, people and lights included.
       this.renderer.toneMappingExposure = Math.max(reelLight, 0.85);
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
       return;
     }
+    time.value += dt;
     this.room?.tick(t);
     this.fade = Math.min(1, this.fade + dt / 1.4);
     this.renderer.toneMappingExposure = reelLight ?? this.fade * this.fade;
@@ -192,10 +333,21 @@ export class Stage {
     const lift = this.room?.lift ?? (this.room?.standing ? 0.42 : 0);
     const lookLift = this.room?.lookLift ?? lift;
     if (speaking) this.spot.target.position.set(speaking.x, 1.2 + lift, SEAT_Z);
-    this.spot.intensity += ((speaking ? 26 : 0) - this.spot.intensity) * ease;
+    this.spot.intensity += ((speaking ? 15 : 0) - this.spot.intensity) * ease;
 
     if (reelLight !== null) {
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
+      return;
+    }
+
+    if (this.cue !== null && this.room?.action) {
+      this.cueTime += dt;
+      this.room.action.update(this.cueTime, this.rig);
+      this.camera.position.copy(this.rig.pos);
+      this.look.copy(this.rig.look);
+      this.camera.lookAt(this.look);
+      this.aim(this.rig.focus);
+      this.draw();
       return;
     }
 
@@ -213,13 +365,14 @@ export class Stage {
     this.look.lerp(target, ease);
     this.camera.lookAt(this.look);
 
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   };
 
   dispose() {
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.clear();
+    this.post?.dispose();
     this.renderer.dispose();
   }
 }

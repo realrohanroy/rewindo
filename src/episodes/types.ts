@@ -6,7 +6,8 @@ export type Flags = Record<string, string | boolean | undefined>;
 export type Fx = Record<string, number | undefined>;
 
 export type Env = 'study' | 'vault' | 'office' | 'night' | 'hall' | 'dressing' | 'ground' | 'ashram' | 'ashramnight' | 'beliaghata' | 'verandah' | 'viceroy';
-export type Beat = { who?: string; text: string };
+/** A line of story. With a `cue`, the room acts out that shot (see world/shots.ts) while the line shows as a subtitle. */
+export type Beat = { who?: string; text: string; cue?: string };
 export type Advisor = { id: string; name: string; role: string; text: string };
 
 export type Option = {
@@ -17,6 +18,8 @@ export type Option = {
   fx: Fx;
   set?: Flags;
   outcome: string | ((m: Meters, f: Flags) => string);
+  /** The outcome as staged shots, shown instead of the `outcome` text. */
+  shots?: Beat[];
   /** Jump straight to this ending once the outcome has been read. */
   end?: string;
   /**
@@ -51,6 +54,10 @@ export type Scene = {
   /** At most three are seated in the room. An empty list skips the counsel step. */
   advisors: (f: Flags, m: Meters) => Advisor[];
   prompt: string;
+  /** Follow straight on from the last scene, with no title card. */
+  cold?: boolean;
+  /** The shot to hold on while the player decides. */
+  holdCue?: string;
   clippings?: (f: Flags) => Clipping[];
   /** A snap decision: if the seconds run out, the fallback option is taken for the player. */
   timer?: { seconds: number; fallback: string };

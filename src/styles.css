@@ -1124,3 +1124,102 @@ p {
     display: none;
   }
 }
+
+/* ---------- staged shots: the frame closes to a film's shape, and the words become a subtitle ---------- */
+
+.stage::before,
+.stage::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: 1;
+  background: #000;
+  transition: height 0.5s ease;
+  pointer-events: none;
+}
+.stage::before {
+  top: 0;
+}
+.stage::after {
+  bottom: 0;
+}
+.stage.rolling::before {
+  height: 9vh;
+}
+.stage.rolling::after {
+  height: 14vh;
+}
+.stage.rolling .content {
+  z-index: 2;
+}
+.stage .hud,
+.stage .deltas,
+.stage .file-head {
+  transition: opacity 0.4s ease;
+}
+.stage.rolling .hud,
+.stage.rolling .deltas,
+.stage.rolling .outcome .file-head {
+  opacity: 0;
+  pointer-events: none;
+}
+.stage.staged .scrim {
+  opacity: 0.8;
+}
+.stage.rolling .scrim {
+  opacity: 0;
+}
+.stage.rolling .content {
+  padding-bottom: 1.6vh;
+}
+.stage.rolling .narration {
+  margin-bottom: 0;
+  text-align: center;
+  font-style: italic;
+}
+.stage.rolling .next {
+  margin: 0 auto;
+  padding: 2px 0;
+  opacity: 0.55;
+}
+
+/* A snap decision has to be read in a second: two big words over the picture. */
+/* The two answers say it all; the question is kept for screen readers. */
+.decide.snap h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.decide.snap .file-head {
+  display: none;
+}
+.decide.snap .options {
+  grid-template-columns: 1fr 1fr;
+}
+.decide.snap .option {
+  display: block;
+  min-height: 64px;
+  text-align: center;
+  background: rgba(8, 10, 9, 0.62);
+}
+.decide.snap .letter,
+.decide.snap .stamp {
+  display: none;
+}
+.decide.snap .option.chosen {
+  border-color: var(--amber);
+  background: rgba(90, 62, 16, 0.85);
+}
+.decide.snap .option .text {
+  font-size: clamp(1.4rem, 3.6vw, 2.1rem);
+  font-style: italic;
+}
+.phase-decide.staged .scrim {
+  background: linear-gradient(180deg, transparent 55%, rgba(4, 5, 4, 0.75));
+  opacity: 1;
+}

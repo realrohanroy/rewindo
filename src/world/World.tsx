@@ -5,10 +5,12 @@ import { Stage, type Focus } from './stage';
 type Props = { env: Env; cast: string[]; speaker: string | null; focus: Focus; dim: boolean; reel: boolean;
   paused: boolean;
   reaction: { id: string; kind: 'nod' | 'away' } | null;
+  /** A shot from shots.ts for the room to act out. */
+  cue: string | null;
 };
 
 /** The 3D room behind the interface. If WebGL is unavailable the game still plays on a dark backdrop. */
-export function World({ env, cast, speaker, focus, dim, reel, paused, reaction }: Props) {
+export function World({ env, cast, speaker, focus, dim, reel, paused, reaction, cue }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | null>(null);
   const castKey = cast.join(',');
@@ -41,6 +43,8 @@ export function World({ env, cast, speaker, focus, dim, reel, paused, reaction }
     if (!reel) stage.current?.setSpeaker(speaker);
   }, [speaker, reel]);
   useEffect(() => stage.current?.setFocus(focus), [focus]);
+  // After the room effect above, so the room a shot belongs to is already built.
+  useEffect(() => stage.current?.play(cue), [cue, env]);
 
   return (
     <div className={`env ${reel ? 'reel' : dim ? 'dim' : ''}`} aria-hidden="true">

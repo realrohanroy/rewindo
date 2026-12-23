@@ -4,6 +4,7 @@ import { afterOutcome, choose, enter, freeText, newGame, type Delta, type Game }
 import { EPISODES, isDraft } from './episodes';
 import { E1991 } from './episodes/e1991';
 import type { Advisor, Beat, Clipping, Env, Episode, Option } from './episodes/types';
+import { SHOTS } from './world/shots';
 import type { Focus } from './world/stage';
 import { World } from './world/World';
 
@@ -106,7 +107,24 @@ function Reveal({ items, endLabel, onEnd, single, onItem }: RevealProps) {
   const onDone = useCallback(() => setDone(true), []);
 
   const current = items[i];
-  useEffect(() => onItem?.(current), [current, onItem]);
+  // Keyed on the position, not the line itself: the lines are rebuilt on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onItem?.(current), [i, onItem]);
+
+  // A staged line moves on by itself when its shot ends, like a film. The player can still go sooner.
+  const shot = current.cue ? SHOTS[current.cue] : undefined;
+  const next = useRef(() => {});
+  next.current = () => {
+    if (last) return onEnd();
+    setI(i + 1);
+    setDone(false);
+    setSkip(false);
+  };
+  useEffect(() => {
+    if (!shot || shot.hold || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = window.setTimeout(() => next.current(), shot.seconds * 1000);
+    return () => window.clearTimeout(t);
+  }, [i, shot]);
 
   return (
     <div className="reveal" onClick={advance}>
@@ -335,7 +353,7 @@ function Decide({ g, setG }: { g: Game; setG: (g: Game) => void }) {
     if (stamped) return;
     setStamped(opt.id);
     sound.stamp();
-    window.setTimeout(() => setG(choose(g, opt)), 950);
+    window.setTimeout(() => setG(choose(g, opt)), s.timer ? 260 : 950);
   };
 
   // A snap decision: when the fuse burns down, the fallback is taken for you.
@@ -363,7 +381,7 @@ function Decide({ g, setG }: { g: Game; setG: (g: Game) => void }) {
   };
 
   return (
-    <div className={`decide ${stamped ? 'stamping' : ''}`}>
+    <div className={`decide ${timer ? 'snap' : ''} ${stamped ? 'stamping' : ''}`}>
       <div className="file-head">{g.ep.decideHead}</div>
       <h3>{s.prompt}</h3>
       {timer && !stamped && <div className="fuse" style={{ animationDuration: `${timer.seconds}s` }} />}
@@ -517,6 +535,14 @@ function History({ g, onReplay, onMenu }: { g: Game; onReplay: () => void; onMen
 
 /* ---------- app ---------- */
 
+/** The first shot of a screen that is just appearing, before its first line has reported in. */
+function carried(g: Game): string | null {
+  const scene = g.idx >= 0 ? g.ep.scenes[g.idx] : null;
+  if (g.phase === 'beats') return scene?.beats(g.flags, g.meters)[0]?.cue ?? null;
+  if (g.phase === 'outcome') return g.outcome?.shots?.[0]?.cue ?? null;
+  return null;
+}
+
 // Only used to give the game a valid initial state when every episode is switched off.
 const FALLBACK = E1991;
 
@@ -579,9 +605,18 @@ export default function App() {
   const talking = g.phase === 'beats' || g.phase === 'counsel' ? speaker : (verdict?.who ?? null);
   const reaction = verdict ? { id: verdict.who, kind: verdict.heeded ? ('nod' as const) : ('away' as const) } : null;
 
+  const key = `${ep.id}-${g.phase}-${g.idx}`;
+  // The shot being acted out. Tied to the screen that asked for it, so an old one never leaks into the next.
+  const [staged, setStaged] = useState<{ key: string; cue: string | null }>({ key: '', cue: null });
+  const cue = g.phase === 'decide' ? (scene?.holdCue ?? null) : staged.key === key ? staged.cue : carried(g);
+  const rolling = !!cue && !SHOTS[cue]?.hold;
+
   const onItem = useCallback(
-    (it: Item) => setSpeaker(it.advisor?.id ?? (it.who ? (ep.speakers[it.who] ?? null) : null)),
-    [ep],
+    (it: Item) => {
+      setSpeaker(it.advisor?.id ?? (it.who ? (ep.speakers[it.who] ?? null) : null));
+      setStaged((was) => (was.key === key && was.cue === (it.cue ?? null) ? was : { key, cue: it.cue ?? null }));
+    },
+    [ep, key],
   );
 
   const begin = (chosen: Episode) => {
@@ -605,11 +640,10 @@ export default function App() {
   const toHistory = useCallback(() => go('history'), [go]);
 
   const showHud = !['title', 'briefing', 'history'].includes(g.phase);
-  const key = `${ep.id}-${g.phase}-${g.idx}`;
 
   return (
-    <div className={`stage phase-${g.phase} ${pressure >= 0.5 && inScene ? 'tense' : ''}`}>
-      <World env={env} cast={cast} speaker={talking} focus={focus} dim={!inScene || g.phase === 'card'} reel={g.phase === 'title'} paused={frozen} reaction={reaction} />
+    <div className={`stage phase-${g.phase} ${pressure >= 0.5 && inScene ? 'tense' : ''} ${cue ? 'staged' : ''} ${rolling ? 'rolling' : ''}`}>
+      <World env={env} cast={cast} speaker={talking} focus={focus} dim={!inScene || g.phase === 'card'} reel={g.phase === 'title'} paused={frozen} reaction={reaction} cue={cue} />
       {g.phase === 'card' && scene?.clippings && <Clippings items={scene.clippings(g.flags)} />}
       {g.phase === 'title' && (
         <button className="mute motion-toggle" onClick={toggleFrozen} aria-pressed={frozen}>
@@ -661,9 +695,10 @@ export default function App() {
             )}
             <Reveal
               single
-              items={g.outcome.text.split('\n\n').map((text) => ({ text }))}
+              items={g.outcome.shots ?? g.outcome.text.split('\n\n').map((text) => ({ text }))}
               endLabel="Continue"
               onEnd={toNext}
+              onItem={onItem}
             />
             <Deltas deltas={g.outcome.deltas} />
           </div>

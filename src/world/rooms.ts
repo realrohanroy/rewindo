@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Env } from '../episodes/types';
+import { motes, polishedFloor, shaft, surf, type Surface } from './fx';
+import type { LordsAction } from './shots';
 import { dressing, ground } from './cricket';
 import { ashram, ashramnight, beliaghata, verandah, viceroy } from './gandhi';
 
@@ -18,13 +20,31 @@ export type Room = {
   lift?: number;
   /** Raise or lower where you look, if different from `lift`. */
   lookLift?: number;
+  /** The light that casts the room's main shadows. Defaults to the first directional light found. */
+  sun?: THREE.DirectionalLight;
+  /** How far apart things must be, in metres, before they stop darkening one another. */
+  aoRadius?: number;
+  bloom?: number;
+  /** Shots this room can act out. */
+  action?: LordsAction;
 };
 
 export const TABLE_TOP = 0.76;
 
 export const M = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
-export const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
+/** A surface that gives off light: brighter than white, so it blooms. */
+export const glow = (color: number, boost = 1.9) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(boost) });
+
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** A visible beam from a window at `x, y, z` falling into the room, with dust turning in it. */
+export function windowBeam(g: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, color: number, strength: number, lean = 0) {
+  g.add(shaft(v(x, y, z), v(x + lean, 0.1, z + y * 1.5), w, h, color, strength));
+}
+export function dust(g: THREE.Object3D, color: number, opacity = 0.5, count = 130) {
+  g.add(motes(count, v(0, 1.4, -1), v(5, 2.6, 4), color, opacity));
+}
 
 export function box(g: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -50,25 +70,28 @@ export function rng(seed: number) {
   };
 }
 
-type Shell = { w: number; h: number; back: number; wall: number; floor: number; ceil: number };
+type Shell = { w: number; h: number; back: number; wall: number; floor: number; ceil: number; ground?: Surface };
 
 export function shell(g: THREE.Object3D, s: Shell) {
   const depth = 3.2 - s.back;
   const zc = (3.2 + s.back) / 2;
-  box(g, s.w, 0.1, depth, M(s.floor, { roughness: 0.7 }), 0, -0.05, zc);
-  box(g, s.w, 0.1, depth, M(s.ceil), 0, s.h + 0.05, zc);
-  const wall = M(s.wall);
-  box(g, s.w, s.h, 0.1, wall, 0, s.h / 2, s.back - 0.05);
-  box(g, 0.1, s.h, depth, wall, -s.w / 2 - 0.05, s.h / 2, zc);
-  box(g, 0.1, s.h, depth, wall, s.w / 2 + 0.05, s.h / 2, zc);
+  // Sun comes in through windows that are only painted on, so the shell never casts a shadow itself.
+  const solid = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) =>
+    (box(g, w, h, d, m, x, y, z).userData.noCast = true);
+  solid(s.w, 0.1, depth, surf(s.ground ?? 'boards', s.floor, { roughness: 0.6 }), 0, -0.05, zc);
+  solid(s.w, 0.1, depth, surf('plaster', s.ceil), 0, s.h + 0.05, zc);
+  const wall = surf('plaster', s.wall);
+  solid(s.w, s.h, 0.1, wall, 0, s.h / 2, s.back - 0.05);
+  solid(0.1, s.h, depth, wall, -s.w / 2 - 0.05, s.h / 2, zc);
+  solid(0.1, s.h, depth, wall, s.w / 2 + 0.05, s.h / 2, zc);
 }
 
 export function table(g: THREE.Object3D, top: number, side: number, inlay?: number) {
-  box(g, 3.3, 0.05, 1.2, M(top, { roughness: 0.5 }), 0, TABLE_TOP - 0.025, 0);
+  box(g, 3.3, 0.05, 1.2, surf('wood', top, { roughness: 0.42 }), 0, TABLE_TOP - 0.025, 0);
   box(g, 3.1, TABLE_TOP - 0.05, 0.05, M(side), 0, (TABLE_TOP - 0.05) / 2, -0.5);
   box(g, 0.05, TABLE_TOP - 0.05, 1.05, M(side), -1.55, (TABLE_TOP - 0.05) / 2, 0);
   box(g, 0.05, TABLE_TOP - 0.05, 1.05, M(side), 1.55, (TABLE_TOP - 0.05) / 2, 0);
-  if (inlay !== undefined) box(g, 2.9, 0.006, 0.86, M(inlay, { roughness: 0.95 }), 0, TABLE_TOP + 0.003, 0);
+  if (inlay !== undefined) box(g, 2.9, 0.006, 0.86, surf('cloth', inlay, { roughness: 0.95 }), 0, TABLE_TOP + 0.003, 0);
 }
 
 /** What sits in front of the player: the file awaiting orders, a pen, a cup of tea. */
@@ -107,7 +130,7 @@ function study(): Room {
   deskItems(g);
 
   // Bookshelves across the back wall.
-  const wood = M(0x23160e);
+  const wood = surf('wood', 0x2e1d12);
   for (let s = 0; s < 5; s++) box(g, 6.4, 0.04, 0.32, wood, 0, 0.42 + s * 0.52, -3.0);
   for (const x of [-3.2, -1.07, 1.07, 3.2]) box(g, 0.06, 2.6, 0.32, wood, x, 1.45, -3.0);
   const r = rng(7);
@@ -140,7 +163,7 @@ function study(): Room {
     0.07,
     0.07,
     0.3,
-    new THREE.MeshStandardMaterial({ color: 0x1f6b45, emissive: 0x2f9a63, emissiveIntensity: 0.9, roughness: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: 0x1f6b45, emissive: 0x2f9a63, emissiveIntensity: 0.8, roughness: 0.4 }),
     -1.05,
     TABLE_TOP + 0.33,
     0.12,
@@ -148,6 +171,9 @@ function study(): Room {
   shade.rotation.z = Math.PI / 2;
   const lamp = light(g, new THREE.PointLight(0xffbf78, 9, 9, 1.6), -0.95, TABLE_TOP + 0.3, 0.3) as THREE.PointLight;
 
+  g.add(shaft(v(-1.05, TABLE_TOP + 0.31, 0.12), v(-0.95, TABLE_TOP, 0.2), 0.26, 0.2, 0xffc070, 0.32, 2.6));
+  g.add(shaft(v(-1.05, TABLE_TOP + 0.36, 0.12), v(-1.1, 2.6, -0.4), 0.2, 0.2, 0x9fd0a0, 0.012, 6));
+  dust(g, 0xffc27a, 0.5);
   g.add(new THREE.HemisphereLight(0x5a4530, 0x0a0705, 0.55));
   const fill = light(g, new THREE.DirectionalLight(0xffd6a0, 0.55), 0.6, 2, 2.4) as THREE.DirectionalLight;
   fill.target.position.set(0, 1.1, -1);
@@ -167,7 +193,8 @@ function study(): Room {
 
 function vault(): Room {
   const g = new THREE.Group();
-  shell(g, { w: 8, h: 3.1, back: -4.8, wall: 0x32383d, floor: 0x191c1f, ceil: 0x15171a });
+  shell(g, { w: 8, h: 3.1, back: -4.8, wall: 0x32383d, floor: 0x22262a, ceil: 0x15171a, ground: 'stone' });
+  g.add(polishedFloor(8, 8, 0.75).translateY(0));
   table(g, 0x4b5258, 0x30353a);
   deskItems(g);
 
@@ -195,7 +222,7 @@ function vault(): Room {
       roughness: 0.32,
       metalness: 0.55,
       emissive: 0x6a4708,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 1.1,
     }),
     bars.length,
   );
@@ -203,7 +230,10 @@ function vault(): Room {
   g.add(gold);
   const warm = [-2, 0, 2].map((x) => light(g, new THREE.PointLight(0xffc860, 10, 7, 1.7), x, 1.5, -2.9) as THREE.PointLight);
 
-  box(g, 1.8, 0.04, 0.14, glow(0xd5e6ff), 0, 2.95, 0);
+  box(g, 1.8, 0.04, 0.14, glow(0xd5e6ff, 2.4), 0, 2.95, 0);
+  g.add(shaft(v(0, 2.9, 0), v(0, 0.76, 0), 1.7, 0.5, 0xbcd6ff, 0.09, 1.7));
+  for (const x of [-2.7, 0, 2.7]) g.add(shaft(v(x, 2.7, -3.5), v(x, 0.3, -3.5), 0.4, 0.4, 0xffc860, 0.16, 3));
+  dust(g, 0xcfe0ff, 0.35);
   light(g, new THREE.PointLight(0xc4dcff, 11, 9, 1.6), 0, 2.7, 0.3);
   g.add(new THREE.HemisphereLight(0x8fa3b8, 0x0b0d10, 0.5));
 
@@ -233,6 +263,8 @@ function office(): Room {
     box(g, 1.46, 0.08, 0.1, frame, x, 0.98, -3.52);
     for (const s of [-1, 1]) box(g, 0.08, 2.04, 0.1, frame, x + s * 0.69, 1.96, -3.52);
   }
+  for (const x of [-1.9, 1.9]) windowBeam(g, x, 2.0, -3.4, 1.2, 1.6, 0xffdca0, 0.17, x * -0.25);
+  dust(g, 0xffe2b0, 0.6, 180);
   // A framed portrait between the windows.
   box(g, 0.78, 1.0, 0.05, M(0x6b4a22, { roughness: 0.5 }), 0, 2.05, -3.54);
   box(g, 0.62, 0.84, 0.02, M(0x2c2620), 0, 2.05, -3.5);
@@ -274,6 +306,7 @@ function office(): Room {
     group: g,
     background: 0x191209,
     fog: 0x2a2014,
+    sun,
     tick: (t) => {
       fan.rotation.y = t * 7;
     },
@@ -296,6 +329,8 @@ function night(): Room {
   for (const s of [-1, 1]) box(g, 0.42, 2.3, 0.1, M(0x3a1f2c, { roughness: 1 }), 1.3 + s * 0.95, 1.75, -3.08);
   light(g, new THREE.PointLight(0x7f9fdc, 9, 8, 1.5), 1.3, 1.9, -2.4);
 
+  windowBeam(g, 1.3, 1.9, -3.05, 1.3, 1.5, 0x86a8e8, 0.13, -0.8);
+  dust(g, 0x9fb8e8, 0.4);
   // Red telephone, close to hand.
   const phone = new THREE.Group();
   phone.position.set(-0.5, TABLE_TOP, 0.26);
@@ -314,7 +349,7 @@ function night(): Room {
     0.07,
     0.12,
     0.16,
-    new THREE.MeshStandardMaterial({ color: 0xd9b27a, emissive: 0xffa850, emissiveIntensity: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: 0xd9b27a, emissive: 0xffa850, emissiveIntensity: 1.6 }),
     1.0,
     TABLE_TOP + 0.28,
     0.05,
@@ -373,7 +408,8 @@ function hall(): Room {
   g.add(bodies, heads, caps);
 
   const lamps = [-3.5, 0, 3.5].map((x) => {
-    box(g, 0.5, 0.06, 0.5, glow(0xffe1b0), x, 4.5, -3.2);
+    box(g, 0.5, 0.06, 0.5, glow(0xffe1b0, 2.4), x, 4.5, -3.2);
+    g.add(shaft(v(x, 4.45, -3.2), v(x, 0.6, -3.2), 0.5, 0.5, 0xffc88a, 0.12, 4));
     return light(g, new THREE.PointLight(0xffc48a, 34, 16, 1.5), x, 4.2, -3.2) as THREE.PointLight;
   });
   light(g, new THREE.PointLight(0xffb070, 20, 14, 1.5), 0, 4.2, -7.5);

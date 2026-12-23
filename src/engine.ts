@@ -1,4 +1,4 @@
-import type { Episode, Flags, Fx, Meters, Option, Reading } from './episodes/types';
+import type { Beat, Episode, Flags, Fx, Meters, Option, Reading } from './episodes/types';
 
 export type Phase = 'title' | 'briefing' | 'card' | 'beats' | 'counsel' | 'decide' | 'outcome' | 'ending' | 'history';
 
@@ -15,6 +15,7 @@ export type Game = {
   notes: string[];
   outcome?: {
     text: string;
+    shots?: Beat[];
     deltas: Delta[];
     end?: string;
     /** For advice: who had to act on it, and whether they did. */
@@ -67,7 +68,7 @@ export function enter(g: Game, from: number): Game {
   const arrived = ep.onEnter?.(ep.scenes[idx], g.meters, g.flags) ?? { meters: g.meters, flags: g.flags, notes: [] };
   const base: Game = { ...g, idx, ...arrived, outcome: undefined, freeUsed: false, freeReply: undefined };
   const end = ep.lost(base.meters, base.flags);
-  return end ? { ...base, phase: 'ending', ending: end } : { ...base, phase: 'card' };
+  return end ? { ...base, phase: 'ending', ending: end } : { ...base, phase: ep.scenes[idx].cold ? 'beats' : 'card' };
 }
 
 export function choose(g: Game, opt: Option): Game {
@@ -90,6 +91,7 @@ export function choose(g: Game, opt: Option): Game {
     picked: { ...g.picked, [ep.scenes[g.idx].id]: opt },
     outcome: {
       text: typeof outcome === 'function' ? outcome(meters, flags) : outcome,
+      shots: heeded ? opt.shots : undefined,
       deltas: diff(readings(ep, g.meters, g.flags), readings(ep, meters, flags)),
       end: heeded ? opt.end : undefined,
       verdict: follow ? { who: follow.who, heeded, line: heeded ? follow.pass : follow.fail } : undefined,

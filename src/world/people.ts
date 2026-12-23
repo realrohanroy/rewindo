@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surf } from './fx';
 
 /**
  * Stylised seated figures. Each one is built from a few primitives, with the
@@ -24,6 +25,8 @@ type Look = {
   hat?: number;
   /** Wicketkeeping gloves. */
   gloves?: number;
+  /** A close cloth cap with a peak. */
+  peak?: number;
   torso: number;
   sleeves: number;
   shirt?: number;
@@ -165,6 +168,12 @@ const LOOKS: Record<string, Look> = {
   kirmani: { skin: 0xa77750, build: 1.02, gloves: 0xb5542e, torso: WHITES, sleeves: WHITES },
   // Sandeep Patil: big, dark hair, moustache, batting.
   patil: { skin: 0xb98863, build: 1.12, hair: { style: 'full', color: 0x1b1816 }, moustache: 0x1b1816, torso: WHITES, sleeves: WHITES },
+  // Kapil Dev: tall, thick dark hair, moustache.
+  kapil: { skin: 0xb07d58, build: 1.08, hair: { style: 'full', color: 0x1b1816 }, moustache: 0x1b1816, torso: WHITES, sleeves: WHITES },
+  // Yashpal Sharma: compact, dark hair.
+  yashpal: { skin: 0xb98863, build: 0.98, hair: { style: 'full', color: 0x1b1816 }, torso: WHITES, sleeves: WHITES },
+  // Vivian Richards: maroon cap, no helmet.
+  richards: { skin: 0x6b4430, build: 1.12, peak: 0x6a1526, torso: WHITES, sleeves: WHITES },
   // P.R. Man Singh, team manager: navy blazer, tie, glasses.
   mansingh: {
     skin: 0xb48a69,
@@ -234,8 +243,8 @@ export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vect
   const body = new THREE.Group();
   body.position.y = standing ? 0.42 : pose === 'floor' ? -0.42 : 0;
   group.add(body);
-  const cloth = mat(L.torso, 0.9);
-  const sleeve = mat(L.sleeves, 0.9);
+  const cloth = surf('cloth', L.torso, {}, true);
+  const sleeve = surf('cloth', L.sleeves, {}, true);
   const skin = mat(L.skin, 0.7);
 
   const torso = add(body, new THREE.CapsuleGeometry(0.16, 0.34, 6, 18), cloth, 0, 0.82, 0);
@@ -350,6 +359,12 @@ export function buildPerson(id: string, x: number, z: number, faceTo: THREE.Vect
   }
   if (L.bun && L.hair) add(head, new THREE.SphereGeometry(0.045, 14, 10), mat(L.hair.color, 0.95), 0, -0.02, -0.105);
   if (L.rose) add(body, new THREE.SphereGeometry(0.02, 10, 8), mat(0xb3202a, 0.6), 0.07, 1.02, front + 0.005);
+  if (L.peak !== undefined) {
+    const felt = mat(L.peak, 0.9);
+    const crown = add(head, new THREE.SphereGeometry(0.111, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), felt, 0, 0.012, -0.004);
+    crown.scale.copy(HS);
+    add(head, new THREE.CylinderGeometry(0.075, 0.075, 0.008, 20), felt, 0, 0.06, 0.085).scale.set(1, 1, 0.85);
+  }
   if (L.hat !== undefined) {
     const felt = mat(L.hat, 0.95);
     add(head, new THREE.CylinderGeometry(0.088, 0.1, 0.07, 22), felt, 0, 0.1, 0);

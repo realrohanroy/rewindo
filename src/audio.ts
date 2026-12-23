@@ -119,6 +119,53 @@ class Sound {
     this.thump(0, 0.9, 60, 28, 1.2);
   }
 
+  private hum?: GainNode;
+
+  /** A crowd, from a murmur (0.25) to a roar (1). Zero is silence. */
+  crowd(level: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.hum) {
+      if (level === 0) return;
+      const len = ctx.sampleRate * 3;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let low = 0;
+      for (let i = 0; i < len; i++) {
+        low = low * 0.96 + (Math.random() * 2 - 1) * 0.04;
+        d[i] = low * 5 * (0.8 + 0.2 * Math.sin((i / len) * Math.PI * 8));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 620;
+      f.Q.value = 0.6;
+      this.hum = ctx.createGain();
+      this.hum.gain.value = 0;
+      src.connect(f).connect(this.hum).connect(this.master);
+      src.start();
+    }
+    this.hum.gain.setTargetAtTime(level * level * 0.5, ctx.currentTime, level > 0.6 ? 0.12 : 0.7);
+  }
+
+  /** Leather on willow. */
+  crack() {
+    this.noise(0.05, 2600, 'bandpass', 1.6);
+    this.thump(0, 0.5, 420, 160, 0.06);
+  }
+
+  /** The ball into hands, or into turf. */
+  thud() {
+    this.thump(0, 0.8, 150, 60, 0.12);
+    this.noise(0.04, 700, 'lowpass', 0.5);
+  }
+
+  roar() {
+    for (const [at, f] of [[0.05, 900], [0.2, 600], [0.4, 1200]]) this.noise(2.6, f, 'bandpass', 0.35, at);
+  }
+
   /** 0 is calm, 1 is critical. The drone opens up as pressure rises; past halfway a heartbeat joins it. */
   setPressure(p: number) {
     this.tense = p >= 0.5;
