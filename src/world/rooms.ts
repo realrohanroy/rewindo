@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Env } from '../episodes/types';
 import { motes, polishedFloor, shaft, surf, type Surface } from './fx';
-import type { LordsAction } from './shots';
+import type { Action } from './shots';
 import { dressing, ground } from './cricket';
 import { ashram, ashramnight, beliaghata, verandah, viceroy } from './gandhi';
+import { tower } from './tower';
 
 export type Room = {
   group: THREE.Group;
@@ -26,7 +27,7 @@ export type Room = {
   aoRadius?: number;
   bloom?: number;
   /** Shots this room can act out. */
-  action?: LordsAction;
+  action?: Action;
 };
 
 export const TABLE_TOP = 0.76;
@@ -426,6 +427,6 @@ function hall(): Room {
   };
 }
 
-const BUILDERS: Record<Env, () => Room> = { study, vault, office, night, hall, dressing, ground, ashram, ashramnight, beliaghata, verandah, viceroy };
+const BUILDERS: Record<Env, () => Room> = { study, vault, office, night, hall, dressing, ground, ashram, ashramnight, beliaghata, verandah, viceroy, tower };
 
 export const buildRoom = (env: Env): Room => BUILDERS[env]();

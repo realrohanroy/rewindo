@@ -4,6 +4,8 @@ class Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private filter?: BiquadFilterNode;
+  private drone?: GainNode;
+  private hushed = false;
   private lastKey = 0;
   private tense = false;
   muted = false;
@@ -18,6 +20,8 @@ class Sound {
     if (!Ctor) return;
     const ctx = new Ctor();
     this.ctx = ctx;
+    // Fall silent when the player switches tab or locks the phone.
+    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(ctx.destination);
@@ -30,6 +34,7 @@ class Sound {
     this.filter = filter;
     const droneGain = ctx.createGain();
     droneGain.gain.value = 0.11;
+    this.drone = droneGain;
     filter.connect(droneGain).connect(this.master);
     for (const [freq, type] of [
       [55, 'sawtooth'],
@@ -52,7 +57,7 @@ class Sound {
     window.setInterval(() => this.beat(), 1000);
   }
 
-  private noise(dur: number, freq: number, type: BiquadFilterType, gain: number, at = 0) {
+  private noise(dur: number, freq: number, type: BiquadFilterType, gain: number, at = 0, pan = 0) {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
@@ -66,7 +71,12 @@ class Sound {
     f.frequency.value = freq;
     const g = ctx.createGain();
     g.gain.value = gain;
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g);
+    if (pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      g.connect(p).connect(this.master);
+    } else g.connect(this.master);
     src.start(ctx.currentTime + at);
   }
 
@@ -87,7 +97,7 @@ class Sound {
   }
 
   private beat() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.hushed) return;
     this.noise(0.012, 5200, 'highpass', 0.05); // wall clock
     if (this.tense) {
       this.thump(0, 0.5);
@@ -148,6 +158,92 @@ class Sound {
       src.start();
     }
     this.hum.gain.setTargetAtTime(level * level * 0.5, ctx.currentTime, level > 0.6 ? 0.12 : 0.7);
+  }
+
+  private beds: Partial<Record<'sea' | 'static' | 'engine', { gain: GainNode; pitch?: AudioParam }>> = {};
+
+  /** A continuous sound under a scene. Zero is silence. `pitch` moves an aircraft's note as it passes. */
+  bed(name: 'sea' | 'static' | 'engine', level: number, pitch = 1) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    let b = this.beds[name];
+    if (!b) {
+      if (level === 0) return;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      const f = ctx.createBiquadFilter();
+      const src = ctx.createBufferSource();
+      if (name === 'engine') {
+        // Two piston engines, not quite in step: one looped cycle of uneven beats.
+        const len = Math.floor(ctx.sampleRate);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const s = i / ctx.sampleRate;
+          d[i] = (((s * 74) % 1) - 0.5) * 0.7 + (((s * 77) % 1) - 0.5) * 0.7 + Math.sin(s * Math.PI * 2 * 37) * 0.4 + (Math.random() - 0.5) * 0.3;
+        }
+        src.buffer = buf;
+        f.type = 'lowpass';
+        f.frequency.value = 520;
+      } else {
+        const len = ctx.sampleRate * 4;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const swell = name === 'sea' ? 0.55 + 0.45 * Math.sin((i / len) * Math.PI * 2) : 0.85 + 0.15 * Math.sin((i / len) * Math.PI * 14);
+          d[i] = (Math.random() * 2 - 1) * swell;
+        }
+        src.buffer = buf;
+        f.type = name === 'sea' ? 'lowpass' : 'bandpass';
+        f.frequency.value = name === 'sea' ? 480 : 2300;
+        f.Q.value = 0.5;
+      }
+      src.loop = true;
+      src.connect(f).connect(gain);
+      src.start();
+      b = this.beds[name] = { gain, pitch: name === 'engine' ? src.playbackRate : undefined };
+    }
+    b.gain.gain.setTargetAtTime(level * (name === 'engine' ? 0.5 : 0.3), ctx.currentTime, 0.12);
+    b.pitch?.setTargetAtTime(pitch, ctx.currentTime, 0.1);
+  }
+
+  /** Take the drone, the clock and the heartbeat away, or bring them back. */
+  hush(on: boolean) {
+    if (this.hushed === on) return;
+    this.hushed = on;
+    if (this.drone && this.ctx) this.drone.gain.setTargetAtTime(on ? 0 : 0.11, this.ctx.currentTime, 0.8);
+  }
+
+  /** An aircraft's cannon: a second and a half of heavy, even blows. */
+  cannon() {
+    for (let i = 0; i < 13; i++) {
+      this.noise(0.09, 1100, 'lowpass', 0.55, i * 0.115);
+      this.thump(i * 0.115, 0.38, 130, 48, 0.09);
+    }
+  }
+
+  /** A shell striking water. `pan` is -1 for hard left, 1 for hard right. */
+  splash(at: number, pan: number) {
+    this.noise(0.5, 1500 + Math.random() * 900, 'bandpass', 0.38, at, pan);
+    this.noise(0.12, 420, 'lowpass', 0.3, at, pan);
+  }
+
+  /** Steel on steel: a hatch thrown open, or slammed. */
+  clang(level: number) {
+    for (const [f, d] of [[196, 1.1], [311, 0.8], [523, 0.5]]) this.thump(0, 0.35 * level, f, f * 0.985, d);
+    this.thump(0, 0.8 * level, 95, 40, 0.25);
+    this.noise(0.08, 2400, 'bandpass', 0.7 * level);
+  }
+
+  /** A stiff wheel being turned. */
+  creak() {
+    for (let i = 0; i < 4; i++) this.noise(0.16, 700 + i * 130, 'bandpass', 0.16, i * 0.32);
+  }
+
+  /** Water rushing into the tanks. */
+  flooding() {
+    for (const at of [0.1, 0.9, 1.7]) this.noise(2.4, 520, 'lowpass', 0.5, at);
   }
 
   /** Leather on willow. */

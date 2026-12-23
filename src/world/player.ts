@@ -6,7 +6,7 @@ import { buildPerson } from './people';
 const WHITES = 0xf2efe6;
 
 /**
- * A cricketer who can move: hips, knees, shoulders and elbows all turn. Faces +z. A negative turn at the
+ * A figure who can move, in cricket whites unless told otherwise: hips, knees, shoulders and elbows all turn. Faces +z. A negative turn at the
  * shoulder or hip swings that limb forward.
  */
 export class Player {
@@ -21,8 +21,8 @@ export class Player {
   bat: THREE.Group | null = null;
   private hand = new THREE.Object3D();
 
-  constructor(id: string, opts: { bat?: boolean; pads?: boolean } = {}) {
-    const cloth = surf('cloth', WHITES, {}, true);
+  constructor(id: string, opts: { bat?: boolean; pads?: boolean; cloth?: number; sleeves?: boolean } = {}) {
+    const cloth = surf('cloth', opts.cloth ?? WHITES, {}, true);
     // The head, with its hair, hat and face, comes from the same builder as the seated figures.
     const source = buildPerson(id, 0, 0, new THREE.Vector3(0, 0, 1), 'standing');
     this.head = source.head;
@@ -39,6 +39,15 @@ export class Player {
     const torso = part(this.hips, new THREE.CapsuleGeometry(0.155, 0.34, 6, 16), cloth, 0, 0.3, 0);
     torso.scale.set(1.25, 1, 0.82);
     part(this.hips, new THREE.CylinderGeometry(0.046, 0.055, 0.1, 12), skin, 0, 0.63, 0);
+    if (opts.sleeves) {
+      // A uniform jacket: turned-up collar, a buttoned front, breast pockets.
+      const collar = part(this.hips, new THREE.CylinderGeometry(0.075, 0.105, 0.075, 18, 1, true, 0.35, Math.PI * 2 - 0.7), cloth, 0, 0.605, 0);
+      cloth.side = THREE.DoubleSide;
+      collar.rotation.x = 0.12;
+      const brass = new THREE.MeshStandardMaterial({ color: 0xb59a56, roughness: 0.35, metalness: 0.7 });
+      for (let i = 0; i < 4; i++) part(this.hips, new THREE.SphereGeometry(0.0095, 8, 6), brass, 0.012, 0.5 - i * 0.095, 0.123 + (i === 0 ? -0.014 : 0.002));
+      for (const s of [-1, 1]) part(this.hips, new THREE.BoxGeometry(0.075, 0.018, 0.012), cloth, s * 0.085, 0.42, 0.117).rotation.y = s * 0.4;
+    }
     this.head.position.set(0, 0.77, 0.01);
     this.hips.add(this.head);
 
@@ -46,9 +55,10 @@ export class Player {
       const arm = new THREE.Group();
       arm.position.set(s * 0.22, 0.54, 0);
       part(arm, new THREE.CapsuleGeometry(0.05, 0.2, 4, 10), cloth, 0, -0.13, 0);
+      if (opts.sleeves) part(arm, new THREE.SphereGeometry(0.066, 14, 10), cloth, -s * 0.012, -0.015, 0);
       const elbow = new THREE.Group();
       elbow.position.y = -0.28;
-      part(elbow, new THREE.CapsuleGeometry(0.04, 0.18, 4, 10), skin, 0, -0.12, 0);
+      part(elbow, new THREE.CapsuleGeometry(0.04, 0.18, 4, 10), opts.sleeves ? cloth : skin, 0, -0.12, 0);
       part(elbow, new THREE.SphereGeometry(0.046, 10, 8), skin, 0, -0.27, 0);
       arm.add(elbow);
       this.hips.add(arm);

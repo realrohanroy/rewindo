@@ -2,30 +2,42 @@ import { useEffect, useRef } from 'react';
 import type { Env } from '../episodes/types';
 import { Stage, type Focus } from './stage';
 
-type Props = { env: Env; cast: string[]; speaker: string | null; focus: Focus; dim: boolean; reel: boolean;
+export type WorldProps = { env: Env; cast: string[]; speaker: string | null; focus: Focus; dim: boolean; reel: boolean;
   paused: boolean;
   reaction: { id: string; kind: 'nod' | 'away' } | null;
   /** A shot from shots.ts for the room to act out. */
   cue: string | null;
+  /** The device took the graphics memory back. The room has to be rebuilt on a new canvas. */
+  onLost: () => void;
 };
 
 /** The 3D room behind the interface. If WebGL is unavailable the game still plays on a dark backdrop. */
-export function World({ env, cast, speaker, focus, dim, reel, paused, reaction, cue }: Props) {
+export function World({ env, cast, speaker, focus, dim, reel, paused, reaction, cue, onLost }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const castKey = cast.join(',');
 
   useEffect(() => {
+    const el = canvas.current!;
     try {
-      stage.current = new Stage(canvas.current!);
+      stage.current = new Stage(el, veil.current);
     } catch {
       stage.current = null;
     }
+    let gone = false;
+    const lost = (e: Event) => {
+      e.preventDefault();
+      if (!gone) onLost();
+    };
+    el.addEventListener('webglcontextlost', lost);
     return () => {
+      gone = true;
+      el.removeEventListener('webglcontextlost', lost);
       stage.current?.dispose();
       stage.current = null;
     };
-  }, []);
+  }, [onLost]);
 
   // On the title screen the stage runs its own montage. In an episode it shows the room it is told to.
   useEffect(() => {
@@ -52,6 +64,7 @@ export function World({ env, cast, speaker, focus, dim, reel, paused, reaction, 
       <div className="scrim" />
       <div className="grain" />
       <div className="vignette" />
+      <div className="veil" ref={veil} />
     </div>
   );
 }

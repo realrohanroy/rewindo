@@ -5,7 +5,7 @@ export type Flags = Record<string, string | boolean | undefined>;
 /** Changes to apply to meters. Any meter left out is unchanged. */
 export type Fx = Record<string, number | undefined>;
 
-export type Env = 'study' | 'vault' | 'office' | 'night' | 'hall' | 'dressing' | 'ground' | 'ashram' | 'ashramnight' | 'beliaghata' | 'verandah' | 'viceroy';
+export type Env = 'study' | 'vault' | 'office' | 'night' | 'hall' | 'dressing' | 'ground' | 'ashram' | 'ashramnight' | 'beliaghata' | 'verandah' | 'viceroy' | 'tower';
 /** A line of story. With a `cue`, the room acts out that shot (see world/shots.ts) while the line shows as a subtitle. */
 export type Beat = { who?: string; text: string; cue?: string };
 export type Advisor = { id: string; name: string; role: string; text: string };
@@ -77,7 +77,15 @@ export type Reading = {
   delta?: { label: string; per: number };
 };
 
-export type Ending = { title: string; env: Env; text: (f: Flags, m: Meters) => string[] };
+export type Ending = {
+  title: string;
+  env: Env;
+  text: (f: Flags, m: Meters) => string[];
+  /** A shot to hold behind the words. */
+  cue?: string;
+  /** Leave out the usual low note when the ending appears. */
+  silent?: boolean;
+};
 
 export type HistoryRow = {
   decision: string;
@@ -108,6 +116,8 @@ export type Episode = {
   /** Names used in narration lines that belong to a seated advisor. */
   speakers: Record<string, string>;
 
+  /** No meters on screen: the story is one decision, with nothing to keep score of. */
+  bare?: boolean;
   briefing: Beat[];
   meters: MeterDef[];
   /** The big number in the corner. */

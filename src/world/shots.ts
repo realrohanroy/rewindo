@@ -3,23 +3,27 @@ import { sound } from '../audio';
 import { burst } from './fx';
 import { Player } from './player';
 
+export { SHOTS } from './cues';
+
 /**
- * The director. A line of story can name a shot, and the room acts it out while the words show as a subtitle.
- * `seconds` is how long the shot runs before the story moves on by itself; `hold` shots wait for the player.
+ * The director. A line of story can name a shot (see cues.ts), and the room acts it out while the
+ * words show as a subtitle.
  */
-export const SHOTS: Record<string, { seconds: number; hold?: boolean }> = {
-  richards: { seconds: 6 },
-  pull: { seconds: 4.4 },
-  skier: { seconds: 4.6 },
-  hang: { seconds: 0, hold: true },
-  catch: { seconds: 5.2 },
-  roar: { seconds: 0, hold: true },
-  drop: { seconds: 5.2 },
-  beaten: { seconds: 0, hold: true },
-};
 
 /** What a shot controls: the camera, and the point the shadows should be sharpest around. */
-export type Rig = { pos: THREE.Vector3; look: THREE.Vector3; focus: THREE.Vector3 };
+export type Rig = {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+  focus: THREE.Vector3;
+  /** How blinded the player is by a light in their eyes: 0 sees clearly, 1 sees only white. */
+  white: number;
+};
+
+/** A room's own director: `start` begins a named shot, or null for the ordinary view; `update` plays it. */
+export interface Action {
+  start(cue: string | null): void;
+  update(t: number, rig: Rig): void;
+}
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const mix = THREE.MathUtils.lerp;
@@ -37,7 +41,7 @@ const YASHPAL = V(-56, 0, -37);
 const facing = (d: THREE.Vector3) => Math.atan2(d.x, d.z);
 
 /** Everyone and everything that moves at Lord's. Hidden until a shot needs it. */
-export class LordsAction {
+export class LordsAction implements Action {
   group = new THREE.Group();
   private kapil = new Player('kapil');
   private richards = new Player('richards', { bat: true, pads: true });

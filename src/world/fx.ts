@@ -270,7 +270,7 @@ export function sky(top: number, horizon: number, radius = 230) {
 }
 
 /** The sea: a displaced surface, with glints carried along the flow map. */
-export function sea(w: number, d: number, deep: number, light: number, horizon: number) {
+export function sea(w: number, d: number, deep: number, light: number, horizon: number, glint = 1) {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d, 120, 90),
     new THREE.ShaderMaterial({
@@ -281,6 +281,7 @@ export function sea(w: number, d: number, deep: number, light: number, horizon: 
         uDeep: { value: new THREE.Color(deep) },
         uLight: { value: new THREE.Color(light) },
         uHorizon: { value: new THREE.Color(horizon) },
+        uGlint: { value: glint },
       },
       vertexShader: `uniform sampler2D tHeight; uniform float uTime; varying vec2 vP; varying float vH; varying float vDist;
         void main() {
@@ -290,11 +291,11 @@ export function sea(w: number, d: number, deep: number, light: number, horizon: 
           vec4 mv = modelViewMatrix * vec4( p, 1.0 ); vDist = -mv.z; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `${FLOW}
-        uniform vec3 uDeep; uniform vec3 uLight; uniform vec3 uHorizon; varying vec2 vP; varying float vH; varying float vDist;
+        uniform vec3 uDeep; uniform vec3 uLight; uniform vec3 uHorizon; uniform float uGlint; varying vec2 vP; varying float vH; varying float vDist;
         void main() {
           float ripple = flowed( vP, 9.0, 0.22, 0.35 );
           vec3 c = mix( uDeep, uLight, smoothstep( 0.35, 0.7, vH * 0.5 + ripple * 0.5 ) * 0.55 );
-          c += vec3( 1.0, 0.95, 0.82 ) * pow( smoothstep( 0.52, 0.8, ripple ), 3.0 ) * 1.6;
+          c += vec3( 1.0, 0.95, 0.82 ) * pow( smoothstep( 0.52, 0.8, ripple ), 3.0 ) * 1.6 * uGlint;
           c = mix( c, uHorizon, smoothstep( 40.0, 190.0, vDist ) );
           gl_FragColor = vec4( c, 1.0 );
           #include <tonemapping_fragment>

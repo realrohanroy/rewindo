@@ -186,6 +186,15 @@ const LOOKS: Record<string, Look> = {
     shirt: 0xe8e6e0,
     tie: 0x7a1f1f,
   },
+  // --- 1962: submarine B-59. Composite faces, not portraits. ---
+  // Valentin Savitsky, the captain: dark hair, officer's cap.
+  savitsky: { skin: 0xd8b094, build: 1.08, hair: { style: 'full', color: 0x2a211b }, peak: 0x161b26, torso: 0x44546c, sleeves: 0x44546c },
+  // The signalman: young, fair.
+  signalman: { skin: 0xe0b99c, build: 0.95, hair: { style: 'full', color: 0x8a6a42 }, torso: 0x59697c, sleeves: 0x59697c },
+  // Vadim Orlov, radio intercept: twenty-five, dark hair.
+  orlov: { skin: 0xdab396, build: 0.95, hair: { style: 'full', color: 0x33271f }, torso: 0x6d7886, sleeves: 0x6d7886 },
+  sailor: { skin: 0xd8b094, build: 1, hair: { style: 'full', color: 0x5a4430 }, torso: 0x8d97a2, sleeves: 0x8d97a2 },
+  sailor2: { skin: 0xcfa587, build: 1.04, hair: { style: 'sides', color: 0x2a211b }, torso: 0x59697c, sleeves: 0x59697c },
   // The party Finance Minister (fictional): black hair, moustache, heavy glasses, brown jacket.
   'fm-politician': {
     skin: 0x99694a,

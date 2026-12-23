@@ -2,6 +2,9 @@ import type { Beat, Episode, Flags, Fx, Meters, Option, Reading } from './episod
 
 export type Phase = 'title' | 'briefing' | 'card' | 'beats' | 'counsel' | 'decide' | 'outcome' | 'ending' | 'history';
 
+/** One thing the player decided: an option, or an order they typed. */
+export type Step = { scene: string; option?: string; text?: string };
+
 /** What the player could see change: the difference between two sets of readings. */
 export type Delta = { label: string; by: number; unit?: string };
 
@@ -12,6 +15,8 @@ export type Game = {
   meters: Meters;
   flags: Flags;
   picked: Record<string, Option>;
+  /** Everything decided so far, in order. Enough to replay the game: see save.ts. */
+  trail: Step[];
   notes: string[];
   outcome?: {
     text: string;
@@ -33,6 +38,7 @@ export const newGame = (ep: Episode, phase: Phase = 'title'): Game => ({
   meters: Object.fromEntries(ep.meters.map((d) => [d.key, d.start])),
   flags: {},
   picked: {},
+  trail: [],
   notes: [],
   freeUsed: false,
 });
@@ -89,6 +95,7 @@ export function choose(g: Game, opt: Option): Game {
     meters,
     flags,
     picked: { ...g.picked, [ep.scenes[g.idx].id]: opt },
+    trail: [...g.trail, { scene: ep.scenes[g.idx].id, option: opt.id }],
     outcome: {
       text: typeof outcome === 'function' ? outcome(meters, flags) : outcome,
       shots: heeded ? opt.shots : undefined,
@@ -130,6 +137,7 @@ export function freeText(g: Game, input: string): Game {
   return {
     ...g,
     meters,
+    trail: [...g.trail, { scene: ep.scenes[g.idx].id, text: input }],
     freeUsed: true,
     freeReply: {
       who: hit.who,

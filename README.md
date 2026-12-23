@@ -139,7 +139,7 @@ What would you have done?
 
 ## Run it yourself
 
-You need [Node.js](https://nodejs.org) 20 or later.
+You need [Node.js](https://nodejs.org) 22.12 or later.
 
 ```bash
 git clone https://github.com/realrohanroy/rewindo.git
@@ -163,7 +163,8 @@ Then open **http://localhost:5173**.
 |---|---|
 | `npm run dev` | Start the game with live reload |
 | `npm run typecheck` | Check types without building |
-| `npm run build` | Type-check and build a static site into `dist/` |
+| `npm test` | Play every possible path through every episode and check nothing is broken |
+| `npm run build` | Type-check, test and build a static site into `dist/` |
 
 The build is plain static files, so `dist/` can be hosted anywhere. This repo deploys itself to GitHub Pages on every push to `main` (see [`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
 

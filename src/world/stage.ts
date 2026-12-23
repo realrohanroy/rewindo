@@ -46,7 +46,7 @@ export class Stage {
   /** The shot being acted out, if any, and how long it has run. */
   private cue: string | null = null;
   private cueTime = 0;
-  private rig: Rig = { pos: new THREE.Vector3(), look: new THREE.Vector3(), focus: new THREE.Vector3() };
+  private rig: Rig = { pos: new THREE.Vector3(), look: new THREE.Vector3(), focus: new THREE.Vector3(), white: 0 };
   private env: Env | null = null;
   private sunOffset = new THREE.Vector3();
   private post: Post | null = null;
@@ -56,7 +56,11 @@ export class Stage {
   private slow = 0;
   private frames = 0;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  /** `veil` is laid over the canvas, and turns opaque when a light blinds the player. */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private veil: HTMLElement | null = null,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -91,6 +95,7 @@ export class Stage {
       });
       this.people = [];
     } else {
+      this.room?.action?.start(null); // let the old room stop its own sounds
       this.clear();
       this.env = env;
       this.room = buildRoom(env);
@@ -99,6 +104,7 @@ export class Stage {
       this.scene.fog = new THREE.FogExp2(this.room.fog, this.room.fogDensity ?? 0.07);
       this.lightRoom();
       sound.crowd(env === 'ground' ? 0.25 : 0);
+      if (env !== 'tower') sound.bed('sea', 0);
     }
 
     const seats = SEATS[Math.min(cast.length, 3)];
@@ -119,6 +125,7 @@ export class Stage {
     this.cue = cue;
     this.cueTime = 0;
     action?.start(cue);
+    if (cue === null) this.blind(0);
     this.people.forEach((p) => (p.group.visible = cue === null));
     if (was !== null && cue === null) {
       // Cut back, rather than flying across the ground.
@@ -127,6 +134,10 @@ export class Stage {
       this.look.copy(VIEW[this.focus].look).y += lift;
       this.aim(new THREE.Vector3(0, 0, -1));
     }
+  }
+
+  private blind(level: number) {
+    if (this.veil) this.veil.style.opacity = level.toFixed(3);
   }
 
   /** Switch the render pipeline: see `Quality`. */
@@ -139,14 +150,15 @@ export class Stage {
     this.resize();
   }
 
-  /** Step down once if the first seconds in a room run slowly. */
+  /** Step down if a few seconds run slowly. Long frames count too: they are how the slowest phones show up. */
   private watch(dt: number) {
-    if (this.fixed || this.quality === 'low' || document.hidden || dt > 0.09) return;
+    if (this.fixed || this.quality === 'low' || document.hidden || dt > 1) return;
     this.frames++;
     if (this.frames < 20) return; // shaders are still compiling
     this.slow += dt;
-    if (this.frames < 110) return;
-    const average = this.slow / 90;
+    // About 90 frames, or four seconds if frames are arriving too slowly to wait for that many.
+    if (this.frames < 110 && this.slow < 4) return;
+    const average = this.slow / (this.frames - 19);
     this.frames = this.slow = 0;
     if (average > 0.03) this.setQuality(this.quality === 'high' ? 'medium' : 'low');
   }
@@ -342,7 +354,9 @@ export class Stage {
 
     if (this.cue !== null && this.room?.action) {
       this.cueTime += dt;
+      this.rig.white = 0;
       this.room.action.update(this.cueTime, this.rig);
+      this.blind(this.rig.white);
       this.camera.position.copy(this.rig.pos);
       this.look.copy(this.rig.look);
       this.camera.lookAt(this.look);

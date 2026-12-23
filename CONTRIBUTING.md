@@ -31,7 +31,7 @@ Not sure where to start? Open an issue and say what you'd like to do. Someone wi
 
 ## Set up
 
-You need [Node.js](https://nodejs.org) 20 or later and Git.
+You need [Node.js](https://nodejs.org) 22.12 or later and Git.
 
 ```bash
 git clone https://github.com/realrohanroy/rewindo.git
@@ -57,7 +57,7 @@ Before you open a pull request, make sure this passes:
 npm run build
 ```
 
-It type-checks the whole project and builds it. There is no separate test suite yet, so **play through what you changed**, to at least one ending.
+It type-checks the project, plays every possible path through every episode, and builds it. The tests catch dead ends, missing text and unreachable endings. They can't tell you whether a scene is any good, so **play through what you changed** too, to at least one ending. A new episode must be added to the list in `tests/episodes.test.ts`.
 
 ---
 
@@ -73,6 +73,7 @@ src/
     e1983.ts                 Episode 03 as game data
     flags.ts                 Which episodes are switched on for the live site
     index.ts                 Every episode, in title-screen order
+  save.ts                    Saving and resuming, by replaying the player's decisions
   engine.ts                  Rules: entering scenes, applying choices, endings, free-text matching
   App.tsx                    Screens: title, briefing, scene, decision, ending, record
   audio.ts                   All sound, synthesised with the Web Audio API
