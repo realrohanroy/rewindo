@@ -121,7 +121,7 @@ You have not said anything yet. In this room, that is itself a kind of statement
 |---|---|---|---|
 | A | **Ask Vallabhbhai to withdraw, in favour of Jawaharlal** | 70 | `president=nehru` · Moral authority −5 · The Congress −5 · Unity +5 |
 | B | **Let the committees' choice stand: Vallabhbhai** | none | `president=patel` · The Congress +10 · Unity −5 |
-| C | **Ask Maulana Azad to continue** | 105 | `president=azad` · Unity +10 · The Congress −10 |
+| C | **Ask Maulana Azad to continue** | 100 | `president=azad` · Unity +10 · The Congress −10 |
 
 **Consequence text**
 
@@ -252,7 +252,7 @@ They do not.
 
 | | Option | Follow check | Effect |
 |---|---|---|---|
-| A | **Fight for it. Put it to the Working Committee, and if they refuse, take it to the country** | 110 | `offer=fought` · see below |
+| A | **Fight for it. Put it to the Working Committee, and if they refuse, take it to the country** | 110 (95 if Azad is President) | `offer=fought` · see below |
 | B | **Put it to the leaders privately. If they refuse, withdraw it** | 140 *(it will not pass)* | `offer=private` · Moral authority −5 · The Congress +5 |
 | C | **Let it go. Say nothing more about it** | none | `offer=none` · Unity −10 · Moral authority −5 |
 

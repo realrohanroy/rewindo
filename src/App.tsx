@@ -570,7 +570,10 @@ export default function App() {
   // The briefing plays in the episode's opening location, and the record in the room where it ended.
   const env: Env =
     (g.phase === 'ending' || g.phase === 'history') && g.ending ? ep.endings[g.ending].env : (scene?.env ?? ep.scenes[0].env);
-  const cast = inScene && scene ? scene.advisors(g.flags, g.meters).map((a) => a.id) : [];
+  const seated = inScene && scene ? scene.advisors(g.flags, g.meters).map((a) => a.id) : [];
+  // Whoever must act on your advice has to be in the room to nod or look away. If they weren't, they are sent for.
+  const summoned = g.phase === 'outcome' ? g.outcome?.verdict?.who : undefined;
+  const cast = summoned && !seated.includes(summoned) ? [...seated.slice(0, 1), summoned, ...seated.slice(2, 3)] : seated;
   const focus: Focus = g.phase === 'decide' ? 'file' : inScene && g.phase !== 'card' ? 'room' : 'wide';
   const verdict = g.phase === 'outcome' ? g.outcome?.verdict : undefined;
   const talking = g.phase === 'beats' || g.phase === 'counsel' ? speaker : (verdict?.who ?? null);

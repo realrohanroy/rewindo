@@ -86,7 +86,7 @@ const SCENES: Scene[] = [
         set: { president: 'azad' },
         outcome: 'Azad continues. The provinces grumble, but nobody will argue with you and the Maulana together.',
         follow: {
-          needs: 105,
+          needs: 100,
           who: 'azad',
           pass: 'The Maulana bows his head.',
           fail: 'The Maulana looks down at his hands.',
@@ -290,7 +290,7 @@ const SCENES: Scene[] = [
         : nehru('It would not stop Pakistan. It would give Jinnah the whole of India to bargain with, and then he would still take Pakistan.', 'That evening'),
     ],
     prompt: 'What do you do with the offer?',
-    options: () => [
+    options: (f) => [
       {
         id: 'A',
         label: 'Fight for it. Put it to the Working Committee, and if they refuse, take it to the country',
@@ -300,7 +300,8 @@ const SCENES: Scene[] = [
         outcome:
           'You go before the Working Committee and talk for an hour. Nobody interrupts you.\n\nWhen you finish, Vallabhbhai is the first to speak, and to everyone’s astonishment he says that if Bapu believes it, he will not stand in the way.\n\nBy evening there are angry crowds outside the Congress offices, and outside the League’s.\n\nThe Viceroy takes the offer to Jinnah. What Jinnah would have said, nobody knows. From here, the game decides by your Unity and Calm, and says so on the record.',
         follow: {
-          needs: 110,
+          // With Azad in the President's chair, one of the leaders is already arguing for it.
+          needs: f.president === 'azad' ? 95 : 110,
           who: 'patel',
           pass: 'Vallabhbhai, after a long moment, nods.',
           fail: 'Vallabhbhai looks away.',
